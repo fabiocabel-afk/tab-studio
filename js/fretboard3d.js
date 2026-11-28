@@ -63,6 +63,18 @@ function makeCanvasTexture(w, h, draw) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
+/** números das marcações do braço: pílula escura para ler sobre a madeira */
+function fretNumSprite(text, color, size) {
+  const tex = makeCanvasTexture(128, 128, (g, w, h) => {
+    const rw = text.length > 1 ? 44 : 32;
+    g.beginPath(); if (g.roundRect) g.roundRect(w / 2 - rw, h / 2 - 28, rw * 2, 56, 28); else g.rect(w / 2 - rw, h / 2 - 28, rw * 2, 56); g.fillStyle = 'rgba(11,9,18,0.82)'; g.fill();
+    g.lineWidth = 2.5; g.strokeStyle = color; g.globalAlpha = 0.55; g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = color; g.font = 'bold 44px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 2);
+  });
+  const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
+  const s = new THREE.Sprite(m); s.scale.set(size, size, 1);
+  return s;
+}
 function textSprite(text, color, size) {
   const tex = makeCanvasTexture(128, 128, (g, w, h) => {
     g.fillStyle = color || '#cfc8dc'; g.font = 'bold 72px system-ui, sans-serif';
@@ -122,8 +134,10 @@ export class Fretboard3D {
     const dl = new THREE.DirectionalLight('#ffffff', 1.6); dl.position.set(30, 60, 40); sc.add(dl);
     const pl = new THREE.PointLight('#ffb36b', 40, 120, 1.6); pl.position.set(60, 18, 18); sc.add(pl);
 
-    this.static = new THREE.Group(); sc.add(this.static);
-    this.dyn = new THREE.Group(); sc.add(this.dyn);
+    // "rig": gira a guitarra inteira na visão de frente (espectador); nas outras visões fica parado
+    this.rig = new THREE.Group(); sc.add(this.rig);
+    this.static = new THREE.Group(); this.rig.add(this.static);
+    this.dyn = new THREE.Group(); this.rig.add(this.dyn);
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -150,7 +164,7 @@ export class Fretboard3D {
   }
   halfWidth(x) { return this.spacingAt(x) * (this.N - 1) / 2 + 0.6; }
 
-  setFlip(v) { this.flip = !!v; this.setInstrument(this.tuning, this.capo); }
+  setFlip(v) { this.flip = !!v; this.setInstrument(this.tuning, this.capo); if (this.camPreset === 'front') this.setCamera('front'); }
 
   setInstrument(tuning, capo) {
     this.tuning = (tuning && tuning.length) ? tuning.slice() : [64, 59, 55, 50, 45, 40];
@@ -158,6 +172,8 @@ export class Fretboard3D {
     this.N = this.tuning.length;
     this._clearGroup(this.static); this._clearGroup(this.dyn);
     this.strings = [];
+    // monta sempre na posição normal (as peças fixas são juntadas pelas coordenadas do mundo)
+    const rq = this.rig.quaternion.clone(); this.rig.quaternion.identity(); this.rig.updateMatrixWorld(true);
     this._buildNeck();
     this._addCapo();
     this._mergeStatic();
@@ -165,6 +181,8 @@ export class Fretboard3D {
     this.hover = this._makeMarker('#ffffff', 0.35); this.hover.visible = false; this.dyn.add(this.hover);
     this.pv = [];
     this.cursorLine = null;
+    this.rig.quaternion.copy(rq); this.rig.updateMatrixWorld(true);
+    if (this._lk && this._lk !== 1) this._labelScale(this._lk);
     this.dirty = true;
   }
   /* capotraste: barra de borracha escura com a ponta cromada, logo atrás da casa */
@@ -293,13 +311,11 @@ export class Fretboard3D {
     const [swx, swz] = W(178, 240); sw.position.set(swx + 0.6, topY, swz); g.add(sw);
 
     // trastes (22) e marcações trapezoidais
-    const fretMat = new THREE.MeshStandardMaterial({ color: '#d8d8de', metalness: 1.0, roughness: 0.22 });
+    this._addFrets(g, 0);
     for (let n = 1; n <= FRETS; n++) {
       const x = fretX(n);
-      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, this.halfWidth(x) * 2 - 0.1, 8), fretMat);
-      f.rotation.x = Math.PI / 2; f.position.set(x, 0.02, 0); g.add(f);
       if (MARKS.includes(n)) {
-        const lab = textSprite(String(n), n === 12 ? '#f2a33a' : '#cfc8dc', 1.9);
+        const lab = fretNumSprite(String(n), n === 12 ? '#f2a33a' : '#e6e0f0', 2.0);
         lab.position.set((fretX(n - 1) + x) / 2, 0.3, bass * (this.halfWidth(x) + 1.3)); g.add(lab);
       }
     }
@@ -385,9 +401,10 @@ export class Fretboard3D {
       tr.moveTo(xm - a, -wNut); tr.lineTo(xm + a, -wBody); tr.lineTo(xm + a, wBody); tr.lineTo(xm - a, wNut); tr.closePath();
       const geo = new THREE.ShapeGeometry(tr); geo.rotateX(Math.PI / 2);
       const m = new THREE.Mesh(geo, inlayMat); m.position.y = by + 0.03; g.add(m);
-      const lab = textSprite(String(n), n === 12 ? '#f2a33a' : '#cfc8dc', 1.9);
+      const lab = fretNumSprite(String(n), n === 12 ? '#f2a33a' : '#e6e0f0', 2.0);
       lab.position.set(xm, 0.3, bass * (this.halfWidth(x2) + 1.3)); g.add(lab);
     });
+    this._addFrets(g, by);
     for (let st = 1; st <= this.N; st++) {
       const m = this.tuning[this.N - st];
       const name = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][m % 12];
@@ -395,6 +412,22 @@ export class Fretboard3D {
       lab.position.set(-2.4, 1.2, this.stringZ(st, 0)); g.add(lab);
     }
     this.pickPlane = inst;
+  }
+  /** trastes de metal: um pouco de luz própria (aparecem de qualquer ângulo) + reflexo do ambiente
+   *  e um filete claro no alto do arame, como o brilho de um traste polido */
+  _addFrets(g, by) {
+    if (!this._fretMats) this._fretMats = {
+      wire: new THREE.MeshStandardMaterial({ color: '#eceef4', metalness: 0.9, roughness: 0.16, emissive: '#6a6c78', emissiveIntensity: 0.38, envMapIntensity: 2.2 }),
+      shine: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })
+    };
+    const M = this._fretMats;
+    for (let n = 1; n <= FRETS; n++) {
+      const x = fretX(n), len = this.halfWidth(x) * 2 - 0.08;
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, len, 10), M.wire);
+      f.rotation.x = Math.PI / 2; f.position.set(x, by + 0.03, 0); g.add(f);
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, len - 0.1, 6), M.shine);
+      h.rotation.x = Math.PI / 2; h.position.set(x, by + 0.15, 0); g.add(h);
+    }
   }
   /** junta as peças fixas por material: poucas chamadas de desenho = 3D leve no celular */
   _mergeStatic() {
@@ -447,7 +480,8 @@ export class Fretboard3D {
       });
       const glow = new THREE.Mesh(glowGeo, glowMat);
       const marker = this._makeMarker(color.getStyle(), 0.55); marker.visible = false;
-      const label = textSprite('0', '#ffffff', 2.2); label.visible = false;
+      const label = textSprite('0', '#ffffff', 2.4); label.visible = false;
+      label.material.depthTest = false; label.renderOrder = 20;   // número sempre por cima
       this.dyn.add(mesh, glow, marker, label);
       const st = { s, r, mesh, glow, marker, label, color, active: false, fret: 0, t0: 0, dur: 1, note: null, level: 0, release: 0, labelText: '' };
       this.strings[s] = st;
@@ -622,26 +656,48 @@ export class Fretboard3D {
         const grow = st.static ? 1 : Math.min(1, 0.55 + 0.45 * (now - (st.hitT || st.t0)) / 140);
         st.marker.scale.setScalar((0.75 + 0.45 * level) * grow);
         const txt = n && n.dead ? 'x' : String(fret);
-        if (st.labelText !== txt) { st.labelText = txt; this._setLabel(st.label, txt); }
+        if (st.labelText !== txt) { st.labelText = txt; this._setLabel(st.label, txt, st.color.getStyle()); }
         st.label.visible = true;
         st.label.position.set(mx, 2.4, this.stringZ(s, mx) + (fret > 0 ? dz : 0));
       } else { st.marker.visible = false; st.label.visible = false; }
     }
     return animating;
   }
-  _setLabel(sprite, txt) {
+  /** número da casa sobre a corda: fundo escuro opaco, borda na cor da corda com brilho */
+  _setLabel(sprite, txt, color) {
     const old = sprite.material.map;
     sprite.material.map = makeCanvasTexture(128, 128, (g, w, h) => {
-      g.fillStyle = 'rgba(10,8,16,0.75)'; g.beginPath(); g.arc(w / 2, h / 2, 50, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#fff'; g.font = 'bold 64px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 3);
+      const c = color || '#ffffff', R = 40;
+      g.save(); g.shadowColor = c; g.shadowBlur = 14;
+      g.beginPath(); g.arc(w / 2, h / 2, R, 0, Math.PI * 2); g.fillStyle = '#0b0912'; g.fill();
+      g.lineWidth = 7; g.strokeStyle = c; g.stroke(); g.restore();
+      g.beginPath(); g.arc(w / 2, h / 2, R - 6, 0, Math.PI * 2); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,0.18)'; g.stroke();
+      g.fillStyle = '#ffffff'; g.font = (txt.length > 1 ? 'bold 46px' : 'bold 54px') + ' system-ui, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 3);
     });
     sprite.material.needsUpdate = true;
     if (old) old.dispose();
   }
 
   /* ---------- câmera / tela ---------- */
+  /** visão de frente: a guitarra fica "em pé" virada para quem olha, como alguém tocando na sua frente
+   *  (cabeça do braço à direita e um pouco erguida, cordas graves em cima) */
+  _setRig(front) {
+    const q = new THREE.Quaternion();
+    if (front) {
+      const fl = this.flip;
+      const m = new THREE.Matrix4().makeBasis(new THREE.Vector3(fl ? 1 : -1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, fl ? -1 : 1, 0));
+      q.setFromRotationMatrix(m);
+      q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (fl ? -1 : 1) * THREE.MathUtils.degToRad(this._frontTilt())));
+    }
+    this.rig.quaternion.copy(q); this.rig.updateMatrixWorld(true);
+    this._labelScale(front ? 2 : 1);
+    this.controls.maxPolarAngle = front ? Math.PI * 0.62 : Math.PI * 0.49;
+  }
   setCamera(preset) {
     this.camPreset = preset || 'player';
+    if (this.camPreset === 'front') { this._frontCamera(); return; }
+    this._setRig(false);
     const dirs = { player: new THREE.Vector3(0, 0.86, 0.5), top: new THREE.Vector3(0, 1, 0.04), full: new THREE.Vector3(0, 0.72, 0.68) };
     const dir = (dirs[this.camPreset] || dirs.player).clone().normalize();
     const full = this.camPreset === 'full';
@@ -660,6 +716,35 @@ export class Fretboard3D {
     this.camera.position.copy(target).add(this.camOffset);
     this.controls.target.copy(target);
     this.camera.lookAt(target);
+    this.controls.update();
+    this.dirty = true;
+  }
+  /** inclinação do braço: 18° como se toca; em faixas bem baixas e largas, menos, para a guitarra caber maior */
+  _frontTilt() { const a = this.camera.aspect || 2; return Math.max(8, Math.min(18, 18 - (a - 2.5) * 2.5)); }
+  /** de frente a câmera fica mais longe: números e nomes crescem para continuar legíveis */
+  _labelScale(k) {
+    this._lk = k;
+    const set = sp => { if (!sp.userData.s0) sp.userData.s0 = sp.scale.x; sp.scale.set(sp.userData.s0 * k, sp.userData.s0 * k, 1); };
+    this.static.traverse(o => { if (o.isSprite) set(o); });
+    this.strings.forEach(st => st && set(st.label));
+  }
+  _frontCamera() {
+    this._setRig(true);
+    this.follow = false;
+    const aspect = this.camera.aspect || 2;
+    // enquadra o braço inteiro (da cabeça até a ponte); o corpo aparece em parte, como no palco
+    const pts = [];
+    for (const x of [-15, 0, 40, 100]) { const hw = this.halfWidth(Math.max(0, Math.min(L, x))) + (x >= 100 ? 5 : 1.5); pts.push(new THREE.Vector3(x, 0.5, hw), new THREE.Vector3(x, 0.5, -hw)); }
+    const box = new THREE.Box3();
+    pts.forEach(p => box.expandByPoint(p.applyMatrix4(this.rig.matrixWorld)));
+    const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+    const d = 1.08 * Math.max((sz.x / 2) / Math.tan(hfov / 2), (sz.y / 2) / Math.tan(vfov / 2));
+    this.camOffset = new THREE.Vector3(0, 0.16, 1).normalize().multiplyScalar(d);
+    this.camera.position.copy(c).add(this.camOffset);
+    this.controls.target.copy(c);
+    this.camera.lookAt(c);
     this.controls.update();
     this.dirty = true;
   }
@@ -713,6 +798,8 @@ export class Fretboard3D {
   }
   _pick() {
     this.raycaster.setFromCamera(this.pointer, this.camera);
+    // raio no espaço da guitarra (na visão de frente ela está girada)
+    this.raycaster.ray.applyMatrix4(this.rig.matrixWorld.clone().invert());
     // interseção com o plano da escala (y = 0.55, altura das cordas)
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.55);
     const pt = new THREE.Vector3();
