@@ -796,3 +796,21 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
 .lib-foot:not(:empty) + .lib-open { border-top: 0; padding-top: 0; }
 .lib-open .btn { width: 100%; height: 44px; justify-content: center; font-size: 15px; }
 @media (max-width: 600px) { .lib-open { padding-left: 14px; padding-right: 14px; } }
+
+/* engrenagem: ajustes próprios da visão do instrumento (só aparece quando a visão tem algum) */
+.p3d-bar .viz-opts-btn { margin-left: 0; flex: none; }
+.p3d-bar .viz-opts-btn[hidden] { display: none; }
+.p3d-bar .viz-opts-btn.on { background: var(--brand); color: #fff; }
+.viz-opts { width: min(340px, calc(100vw - 16px)); min-width: 0; gap: 10px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.vo-body { display: flex; flex-direction: column; gap: 12px; }
+.vo-row { display: flex; flex-direction: column; gap: 6px; }
+.vo-lbl { font-size: 13px; color: var(--tx2); font-weight: 650; }
+.vo-row .seg { align-self: flex-start; flex-wrap: wrap; }
+.vo-row .sw.vo-sw { margin-left: 0; justify-content: space-between; width: 100%; font-size: 14px; font-weight: 500; color: var(--tx); flex-direction: row; }
+.vo-hint { font-size: 11.5px; color: var(--tx2); line-height: 1.35; }
+/* celular estreito com a engrenagem: botões e listas um pouco mais justos, para os nomes caberem numa linha */
+@media (max-width: 420px) {
+  .p3d-bar:has(#btnVizOpts:not([hidden])) { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .p3d-bar:has(#btnVizOpts:not([hidden])) .x { width: 30px; }
+  .p3d-bar:has(#btnVizOpts:not([hidden])) .cs { padding: 0 4px 0 6px; gap: 2px; }
+}

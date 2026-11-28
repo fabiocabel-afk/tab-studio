@@ -1,10 +1,22 @@
 /* Tab Studio — teclado 2D (canvas).
  * Modos: faixa tocada (só as teclas que vêm a seguir), duas mãos (janela de ~10 teclas
- * brancas para cada mão) e teclado inteiro. Referência: só os Dós (C3, C4…). */
+ * brancas para cada mão), teclado inteiro e cascata (as notas descem até as teclas).
+ * Referência: só os Dós (C3, C4…). */
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, whiteToMidi, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
 const HAND_SPAN = 10;      // teclas brancas que uma mão alcança com conforto (≈ uma décima)
 const RANGE_MIN = 15;      // mínimo de teclas brancas no modo faixa
+
+/* cascata: cores dos selos do teclado (Dó vermelho, Ré laranja, Mi amarelo, Fá verde, Sol azul escuro,
+ * Lá azul claro, Si roxo). Teclas pretas não têm selo: usam a cor da branca de baixo, listrada. */
+export const NOTE_COLORS = ['#E53935', '#F57C00', '#FDD835', '#43A047', '#1565C0', '#64B5F6', '#8E24AA'];
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], SOLFA = ['Dó', 'Ré', 'Mi', 'Fá', 'Sol', 'Lá', 'Si'];
+const NAT_PC = [0, 2, 4, 5, 7, 9, 11];
+const ONE_COLOR = '#9b5fd0';   // "uma cor só": roxo da identidade, clareado para o fundo escuro
+const LIGHT_TEXT = new Set(['#FDD835', '#64B5F6']);
+export const CASCADE_DEFAULTS = { colors: 'seal', seals: true, names: true, legend: false, fall: 3 };
+function natOf(m) { const pc = ((m % 12) + 12) % 12; let i = NAT_PC.indexOf(pc); const sharp = i < 0; if (sharp) i = NAT_PC.indexOf(pc - 1); return { i, sharp }; }
+function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const f = c => Math.round(c * (1 - k)); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
 
 export class Keyboard2D {
   constructor(canvas, opts) {
@@ -15,12 +27,60 @@ export class Keyboard2D {
     this.hands = new HandTracker();
     this.win = { range: { s: whiteIndex(48), c: 22, gs: whiteIndex(48), gc: 22 }, L: { s: whiteIndex(43), gs: whiteIndex(43) }, R: { s: whiteIndex(60), gs: whiteIndex(60) } };
     this.visible = true; this.dirty = true;
+    this.copts = Object.assign({}, CASCADE_DEFAULTS);
+    this.clk = { tick: 0, t: performance.now(), playing: false, tpms: 0.8 }; this.shown = 0;
+    this.tlFn = null; this.tl = null;
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas.parentElement || canvas);
     this.resize();
     this._loop = this._loop.bind(this); this._last = performance.now();
     requestAnimationFrame(this._loop);
   }
-  setView(v) { this.view = ['range', 'hands', 'full'].includes(v) ? v : 'range'; this.dirty = true; }
+  setView(v) { this.view = ['range', 'hands', 'full', 'cascade'].includes(v) ? v : 'range'; this.dirty = true; }
+  /** ajustes próprios de uma visão (o botão de engrenagem só aparece quando a visão tem algum) */
+  optionsFor(view) {
+    if (view !== 'cascade') return [];
+    return [
+      { key: 'fall', label: 'Velocidade da queda', type: 'seg', hint: 'Quantos segundos de música aparecem acima das teclas (mais segundos = notas mais juntinhas)', choices: [[2, '2 s'], [3, '3 s'], [4, '4 s'], [6, '6 s']] },
+      { key: 'colors', label: 'Cores', type: 'seg', choices: [['seal', 'Selos do teclado'], ['one', 'Uma cor só']] },
+      { key: 'seals', label: 'Selos nas teclas', type: 'check', hint: 'Bolinha colorida em cada tecla branca, como os selos do seu teclado' },
+      { key: 'names', label: 'Nome dentro da nota', type: 'check' },
+      { key: 'legend', label: 'Legenda das cores', type: 'check' }
+    ];
+  }
+  setOptions(o) { Object.assign(this.copts, CASCADE_DEFAULTS, o || {}); this.dirty = true; }
+  /** cascata: fn() devolve { notes:[{pitch,s,e}], bars:[{tick,n}] } em ticks do player (já com repetições) */
+  setTimeline(fn) { this.tlFn = fn; this.tl = null; this.dirty = true; }
+  invalidateTimeline() { this.tl = null; this.dirty = true; }
+  /** relógio do player: tick atual, tocando ou não, ticks por milissegundo (tempo × velocidade) */
+  setClock(tick, playing, tpms) {
+    const now = performance.now();
+    if (playing && this.clk.playing) {
+      // corrige devagar para não dar tranco (o player avisa a posição em saltos)
+      const pred = this.clk.tick + (now - this.clk.t) * this.clk.tpms;
+      if (Math.abs(pred - tick) < 240 * (tpms || 1)) tick = pred + (tick - pred) * 0.35;
+    }
+    this.clk = { tick, t: now, playing: !!playing, tpms: tpms > 0 ? tpms : this.clk.tpms };
+    if (!playing && Math.abs(this.shown - tick) > 4000) this.shown = tick;
+    this.dirty = true;
+  }
+  _nowTick(now) {
+    const c = this.clk;
+    return c.playing ? c.tick + Math.min(600, now - c.t) * c.tpms : c.tick;
+  }
+  _timeline() {
+    if (this.tl || !this.tlFn) return this.tl;
+    let r = null; try { r = this.tlFn(); } catch (e) { r = null; }
+    if (!r) return null;
+    const notes = r.notes.filter(n => n.pitch != null).map(n => ({ pitch: clampPitch(n.pitch), s: n.s, e: Math.max(n.e, n.s + 30) })).sort((a, b) => a.s - b.s);
+    let lo = 60, hi = 72, maxD = 0;
+    if (notes.length) { lo = Math.min(...notes.map(n => n.pitch)); hi = Math.max(...notes.map(n => n.pitch)); }
+    for (const n of notes) maxD = Math.max(maxD, n.e - n.s);
+    // teclado da cascata: oitavas inteiras de Dó a Dó cobrindo a música (mínimo de duas oitavas)
+    let wlo = whiteIndex(Math.max(LOW, lo - ((lo % 12) + 12) % 12)), whi = whiteIndex(Math.min(HIGH, hi + (12 - ((hi % 12) + 12) % 12) % 12));
+    if (whi - wlo + 1 < RANGE_MIN) { const add = RANGE_MIN - (whi - wlo + 1); wlo = Math.max(0, wlo - Math.floor(add / 2)); whi = Math.min(WHITE_COUNT - 1, wlo + RANGE_MIN - 1); }
+    this.tl = { notes, bars: r.bars || [], wlo, wc: whi - wlo + 1, maxD };
+    return this.tl;
+  }
   setCamera(v) { this.setView(v); }
   setTrack() { this.hands.reset(); this.keys.clear(); this.dirty = true; }
   setInstrument() { /* teclado não depende de afinação */ }
@@ -177,6 +237,7 @@ export class Keyboard2D {
     this._now = now;
     const g = this.g, W = this.W, H = this.H; if (!W || !H) return;
     g.clearRect(0, 0, W, H); g.fillStyle = '#0d0c12'; g.fillRect(0, 0, W, H);
+    if (this.view === 'cascade') { this._cascade(now); return; }
     const top = 20, kh = H - top - 6;
     if (this.view === 'full') { this._mini(6, [[0, WHITE_COUNT, '#f2a33a']]); this._region(6, top, W - 12, kh, 0, WHITE_COUNT); return; }
     if (this.view === 'range') { const R = this.win.range; this._mini(6, [[R.s, R.c, '#f2a33a']]); this._region(6, top, W - 12, kh, R.s, R.c); return; }
@@ -187,6 +248,132 @@ export class Keyboard2D {
     this._region(6 + half + gap, top + 14, half, kh - 14, R.s, HAND_SPAN, 'Mão direita');
     g.fillStyle = '#3a3546'; g.fillRect(6 + half + gap / 2 - 1, top + 6, 2, kh - 6);
   }
+  _rr(x, y, w, h, r) { const g = this.g; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else g.rect(x, y, w, h); }
+  _noteColor(m) { const { i } = natOf(m); return this.copts.colors === 'one' ? ONE_COLOR : NOTE_COLORS[i]; }
+  /** barra da nota: natural = cor cheia; sustenido = listras largas da cor com a mesma cor bem escura */
+  _bar(x, y, w, h, col, sharp) {
+    const g = this.g, r = Math.min(6, w * 0.3);
+    this._rr(x, y, w, h, r);
+    g.fillStyle = sharp ? shade(col, 0.62) : col; g.fill();
+    if (sharp) {
+      g.save(); this._rr(x, y, w, h, r); g.clip();
+      g.fillStyle = col; const st = 7;
+      for (let k = -w - st * 2; k < h + w; k += st * 2) { g.beginPath(); g.moveTo(x, y + k); g.lineTo(x + w, y + k - w); g.lineTo(x + w, y + k - w + st); g.lineTo(x, y + k + st); g.closePath(); g.fill(); }
+      g.restore();
+    }
+    g.lineWidth = sharp ? 2 : 1; g.strokeStyle = sharp ? '#ffffff' : 'rgba(255,255,255,.55)';
+    this._rr(x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+  }
+  _cascade(now) {
+    const g = this.g, W = this.W, H = this.H, o = this.copts;
+    const tl = this._timeline();
+    // posição mostrada: tocando segue o relógio; parado desliza até o ponto (passo a passo fica suave)
+    const target = this._nowTick(now);
+    if (this.clk.playing) this.shown = target;
+    else { const d = target - this.shown; this.shown = Math.abs(d) < 2 ? target : this.shown + d * 0.25; }
+    const cur = this.shown;
+    const wlo = tl ? tl.wlo : whiteIndex(48), wc = tl ? tl.wc : 22;
+    const x0 = 4, ww = (W - 8) / wc;
+    const kh = Math.max(56, Math.min(150, Math.round(H * 0.3), Math.round(ww * 5.2)));
+    const KY = H - kh - 2;
+    const keyGeo = m => {
+      const wi = whiteIndex(m);
+      if (!isBlack(m)) return { x: x0 + (wi - wlo) * ww, w: ww, black: false };
+      const bw = ww * 0.62; return { x: x0 + (wi + 1 - wlo) * ww - bw / 2, w: bw, black: true };
+    };
+    // trilho das notas
+    g.fillStyle = '#121019'; g.fillRect(0, 0, W, KY);
+    for (let wi = wlo; wi < wlo + wc; wi++) { const m = whiteToMidi(wi); if (m % 12 === 0) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(x0 + (wi - wlo) * ww, 0, 1, KY); } }
+    const ppt = KY / Math.max(200, o.fall * 1000 * this.clk.tpms);   // pixels por tick
+    const span = KY / ppt;
+    if (tl) {
+      g.font = '10px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+      for (const b of tl.bars) { if (b.tick < cur - 1 || b.tick > cur + span) continue; const y = KY - (b.tick - cur) * ppt; g.fillStyle = 'rgba(255,255,255,.09)'; g.fillRect(0, y, W, 1); g.fillStyle = 'rgba(255,255,255,.32)'; g.fillText(String(b.n), 6, y - 2); }
+    }
+    const active = new Map();
+    if (tl && tl.notes.length) {
+      const N = tl.notes; let lo = 0, hi = N.length;
+      const from = cur - tl.maxD; while (lo < hi) { const mid = (lo + hi) >> 1; if (N[mid].s < from) lo = mid + 1; else hi = mid; }
+      const drawList = [];
+      for (let i = lo; i < N.length && N[i].s <= cur + span; i++) {
+        const n = N[i]; if (n.e <= cur) continue;
+        if (n.s <= cur + 1) active.set(n.pitch, n);
+        drawList.push(n);
+      }
+      // brancas primeiro, pretas por cima
+      drawList.sort((a, b) => (isBlack(a.pitch) ? 1 : 0) - (isBlack(b.pitch) ? 1 : 0));
+      g.save(); g.beginPath(); g.rect(0, 0, W, KY); g.clip();
+      for (const n of drawList) {
+        const k = keyGeo(n.pitch), { sharp } = natOf(n.pitch), col = this._noteColor(n.pitch);
+        const pad = k.black ? 1 : Math.max(1.5, ww * 0.08);
+        const yb = KY - (n.s - cur) * ppt, yt = KY - (n.e - cur) * ppt + 2;
+        const top = Math.max(-8, yt), bot = Math.min(KY, yb);
+        if (bot - top < 2) continue;
+        this._bar(k.x + pad, top, k.w - pad * 2, bot - top, col, sharp);
+        if (o.names && bot - top > 15 && k.w - pad * 2 > 11) {
+          const { i } = natOf(n.pitch), txt = LETTERS[i] + (sharp ? '♯' : '');
+          const fs = Math.max(9, Math.min(13, (k.w - pad * 2) * 0.55));
+          g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+          g.fillStyle = !sharp && LIGHT_TEXT.has(col) ? '#1b1820' : '#ffffff';
+          if (sharp) { g.fillStyle = 'rgba(0,0,0,.55)'; const tw = g.measureText(txt).width + 6; this._rr(k.x + k.w / 2 - tw / 2, bot - fs - 6, tw, fs + 4, 4); g.fill(); g.fillStyle = '#fff'; }
+          g.fillText(txt, k.x + k.w / 2, bot - 4);
+        }
+      }
+      g.restore();
+    }
+    // linha onde as notas encostam
+    g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(0, KY - 2, W, 2);
+    // teclas brancas
+    for (let wi = wlo; wi < wlo + wc; wi++) {
+      const m = whiteToMidi(wi), k = keyGeo(m), A = active.get(m);
+      const col = this._noteColor(m);
+      this._rr(k.x + 0.5, KY, k.w - 1, kh, 4); g.fillStyle = A ? col : '#f4f1ea'; g.fill();
+      if (A) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(k.x + 1, KY, k.w - 2, Math.min(12, kh * 0.12)); }
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(k.x + k.w - 1, KY, 1, kh);
+      const lab = Math.max(9, Math.min(12, ww * 0.42));
+      if (o.seals && o.colors !== 'one') {
+        const r = Math.max(2.5, Math.min(6, ww * 0.2)); const cy = KY + kh - lab - r - 9;
+        g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, Math.PI * 2); g.fillStyle = NOTE_COLORS[natOf(m).i]; g.fill();
+        g.lineWidth = 1; g.strokeStyle = A ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.25)'; g.stroke();
+      }
+      if (m % 12 === 0) { g.fillStyle = A ? (LIGHT_TEXT.has(col) ? '#1b1820' : '#fff') : '#8a8494'; g.font = 'bold ' + lab + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(noteName(m), k.x + k.w / 2, KY + kh - 5); }
+    }
+    // teclas pretas (acesas: listradas como a nota)
+    for (let wi = wlo; wi < wlo + wc - 1; wi++) {
+      const m = whiteToMidi(wi) + 1; if (!isBlack(m)) continue;
+      const k = keyGeo(m), A = active.get(m), bh = kh * 0.62;
+      if (A) this._bar(k.x, KY, k.w, bh, this._noteColor(m), true);
+      else { this._rr(k.x, KY - 1, k.w, bh, 3); g.fillStyle = '#1d1b22'; g.fill(); g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(k.x + 2, KY, k.w - 4, 4); }
+    }
+    // brilho onde a nota encosta
+    for (const [m] of active) {
+      const k = keyGeo(m), col = this._noteColor(m);
+      g.save(); g.globalAlpha = 0.6; g.shadowColor = col; g.shadowBlur = 14; g.fillStyle = col;
+      g.beginPath(); g.ellipse(k.x + k.w / 2, KY - 1, k.w * 0.6, 3, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+    if (o.legend && o.colors !== 'one') {
+      const fs = 12, lh = 18, items = NOTE_COLORS.map((c, i) => [c, LETTERS[i] + ' · ' + SOLFA[i], false]).concat([[NOTE_COLORS[0], '♯ listrado', true]]);
+      g.font = fs + 'px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      if (lh * 8 + 8 <= KY - 12) {
+        // em coluna, no canto
+        const bw = 104, bx = W - bw - 8, by = 8;
+        this._rr(bx, by, bw, lh * 8 + 8, 10); g.fillStyle = 'rgba(16,14,22,.88)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
+        items.forEach(([c, t, sh], i) => { const y = by + 8 + i * lh + lh / 2; this._bar(bx + 10, y - 6, 12, 12, c, sh); g.fillStyle = '#ece8f4'; g.fillText(t, bx + 30, y); });
+      } else {
+        // painel baixo: em linha(s) no alto, sem cobrir o teclado
+        const iw = items.map(([, t]) => 22 + g.measureText(t).width + 12), maxW = W - 16;
+        const rows = []; let row = [], w = 0;
+        items.forEach((it, i) => { if (w + iw[i] > maxW && row.length) { rows.push([row, w]); row = []; w = 0; } row.push([it, iw[i]]); w += iw[i]; });
+        rows.push([row, w]);
+        const bh = rows.length * lh + 8, by = 6;
+        const bw = Math.max(...rows.map(r => r[1])) + 12, bx = W - bw - 8;
+        this._rr(bx, by, bw, bh, 9); g.fillStyle = 'rgba(16,14,22,.9)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
+        rows.forEach(([r], ri) => { let x = bx + 8; const y = by + 4 + ri * lh + lh / 2; for (const [[c, t, sh], wi] of r) { this._bar(x, y - 6, 12, 12, c, sh); g.fillStyle = '#ece8f4'; g.fillText(t, x + 17, y); x += wi; } });
+      }
+    }
+    if (!tl) { g.fillStyle = '#a9a3b8'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Preparando as notas…', W / 2, KY / 2); }
+    this._casAnim = this.clk.playing || Math.abs(this.shown - target) >= 2 || (!tl && !!this.tlFn);
+  }
   _loop(now) {
     if (!this.visible) return;
     const dt = Math.min(100, now - this._last); this._last = now;
@@ -194,7 +381,7 @@ export class Keyboard2D {
     let moving = false;
     const ease = (o, a, b) => { if (Math.abs(o[b] - o[a]) > 0.002) { o[a] += (o[b] - o[a]) * k; moving = true; } else o[a] = o[b]; };
     ease(this.win.range, 's', 'gs'); ease(this.win.range, 'c', 'gc'); ease(this.win.L, 's', 'gs'); ease(this.win.R, 's', 'gs');
-    let anim = false; for (const kk of this.keys.values()) if (kk.active || (kk.release && now - kk.release < 260)) { anim = true; break; }
+    let anim = this.view === 'cascade' && this._casAnim; for (const kk of this.keys.values()) if (kk.active || (kk.release && now - kk.release < 260)) { anim = true; break; }
     if (this.dirty || moving || anim) { this._draw(now); this.dirty = false; }
     requestAnimationFrame(this._loop);
   }

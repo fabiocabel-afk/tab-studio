@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.13.0';
+  const APP_VERSION = '2.14.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -692,7 +692,7 @@
     $('btnPlay').innerHTML = icon(S.playing ? 'pause' : 'play'); $('btnPlay').classList.toggle('playing', S.playing);
     if (S.playing) { Promise.resolve(Wake.request()).then(m => { $('plStatus').textContent = 'Tocando' + (m !== 'off' ? ' · tela sempre ligada' : ''); }); }
     else { Wake.release(); $('plStatus').textContent = S.playerReady ? 'Pausado' : $('plStatus').textContent; }
-    if (S.fb) { if (!S.playing) { S.fb.stopAll(); show3dIdle(); } }
+    if (S.fb) { syncVizClock(); if (!S.playing) { S.fb.stopAll(); show3dIdle(); } }
   });
   // fim da música: garante que a tela volta a apagar sozinha
   api.playerFinished.on(() => { setTimeout(() => { if (!S.playing) Wake.release(); }, 100); if (Rep) Rep.onFinished(); });
@@ -702,12 +702,13 @@
     if (!S.seeking && e.endTime > 0) { $('rngSeek').value = Math.round(e.currentTime / e.endTime * 1000); paintRange($('rngSeek')); }
     loopCycleCheck(e.currentTick);
     S.lastTick = e.currentTick;
+    syncVizClock(e.currentTick);
     if (!S.playing) scheduleIdle();   // parado: ao mudar de lugar, o instrumento mostra as notas dali
   });
   // depois de trocar de música: espera o MIDI e o desenho ficarem prontos (o trecho depende dos dois)
   const midiWaiters = []; let waitMidi = false, waitRender = false;
   function runWaiters() { if (waitMidi || waitRender) return; midiWaiters.splice(0).forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
-  api.midiLoaded.on(() => { applyMix(); waitMidi = false; runWaiters(); scheduleIdle(); });
+  api.midiLoaded.on(() => { applyMix(); waitMidi = false; runWaiters(); scheduleIdle(); Object.values(S.viz).forEach(i => { if (i.invalidateTimeline) i.invalidateTimeline(); }); });
   api.postRenderFinished.on(() => { waitRender = false; runWaiters(); });
   function afterMidi(fn) { midiWaiters.push(fn); runWaiters(); }
   api.playedBeatChanged.on(beat => { if (beat && beat.voice) tbar.setPos(beat.voice.bar.index, S.playing); });
@@ -1780,7 +1781,7 @@
     neck3d: { file: './fretboard3d.js', cls: 'Fretboard3D', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro']] },
     neck2d: { file: './fretboard2d.js', cls: 'Fretboard2D', canvas: 'canvasN2d', label: 'Braço 2D', views: [['focus7', '7 casas', '7'], ['focus10', '10 casas', '10'], ['focus12', '12 casas', '12'], ['focus15', '15 casas', '15'], ['full', 'Braço inteiro', 'Todo']] },
     keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro']] },
-    keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro']] },
+    keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata']] },
     drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima']] },
     drum2d: { file: './drums2d.js', cls: 'Drums2D', canvas: 'canvasD2d', label: 'Bateria 2D', views: [['kit', 'Bateria vista de cima', 'De cima'], ['kitnames', 'De cima (nomes das peças)', 'Com nomes'], ['lanes', 'Pistas (notas descendo)', 'Pistas']] }
   };
@@ -1848,7 +1849,8 @@
   }
   /* listas compactas: fechadas mostram a abreviação (cabem numa linha); abertas mostram o nome completo */
   function compactSelect(sel) {
-    const narrow = () => window.innerWidth < 360;
+    // celular: "P0" em vez de "Prévia 0"; com a engrenagem na barra, já a partir de 420px (sobra lugar para a visão)
+    const narrow = () => window.innerWidth < 360 || (window.innerWidth < 420 && !!$('btnVizOpts') && !$('btnVizOpts').hidden);
     const full = o => (o.dataset.full != null ? o.dataset.full : (o.dataset.full = o.textContent));
     sel._compact = () => { [...sel.options].forEach(o => { full(o); o.textContent = (narrow() && o.dataset.tiny) || o.dataset.short || o.dataset.full; }); };
     sel._expand = () => { [...sel.options].forEach(o => { o.textContent = full(o); }); };
@@ -1917,7 +1919,93 @@
       else inst.setTrack({ twoStaves: t ? t.staves.length > 1 : false });
     }
     if (inst._view !== view) { inst._view = view; inst.setCamera(view); }
+    if (inst.setTimeline && inst._tlKey !== key + '|' + S.threeTrack) { inst._tlKey = key + '|' + S.threeTrack; inst.setTimeline(() => buildTimeline(S.threeTrack)); }
+    if (inst.setOptions) inst.setOptions((prefs.vizOpts || {})[mode]);
+    syncVizClock();
+    syncVizOptsBtn();
     show3dIdle();
+  }
+  /* ---- ajustes próprios da visão (engrenagem): só aparece quando a visão tem algum ---- */
+  function vizOptsSchema() { const i = S.vizMode && S.viz[S.vizMode]; return i && i.optionsFor ? i.optionsFor(i._view) : []; }
+  function syncVizOptsBtn() {
+    const has = vizOptsSchema().length > 0;
+    if ($('btnVizOpts').hidden === has) { $('btnVizOpts').hidden = !has; if ($('selVizPrev')._compact) $('selVizPrev')._compact(); }
+    if (!has) $('vizOptsPop').hidden = true;
+  }
+  function vizOptVal(k) { const sch = vizOptsSchema(); const i = S.viz[S.vizMode]; const o = Object.assign({}, i && i.copts, (prefs.vizOpts || {})[S.vizMode]); return o[k]; }
+  function fillVizOpts() {
+    const box = $('vizOptsBody'); box.innerHTML = '';
+    for (const f of vizOptsSchema()) {
+      const v = vizOptVal(f.key);
+      const row = document.createElement('div'); row.className = 'vo-row';
+      if (f.type === 'seg') {
+        row.innerHTML = '<span class="vo-lbl"></span><div class="seg" role="group"></div>' + (f.hint ? '<small class="vo-hint"></small>' : '');
+        row.querySelector('.vo-lbl').textContent = f.label; if (f.hint) row.querySelector('.vo-hint').textContent = f.hint;
+        const seg = row.querySelector('.seg'); seg.setAttribute('aria-label', f.label);
+        for (const [cv, ct] of f.choices) { const b = document.createElement('button'); b.type = 'button'; b.textContent = ct; b.dataset.k = f.key; b.dataset.v = JSON.stringify(cv); b.classList.toggle('on', cv === v); seg.appendChild(b); }
+      } else {
+        row.innerHTML = '<label class="sw vo-sw"><span class="vo-txt"></span><input type="checkbox"><span class="knob"></span></label>' + (f.hint ? '<small class="vo-hint"></small>' : '');
+        row.querySelector('.vo-txt').textContent = f.label; if (f.hint) row.querySelector('.vo-hint').textContent = f.hint;
+        const ck = row.querySelector('input'); ck.dataset.k = f.key; ck.checked = !!v;
+      }
+      box.appendChild(row);
+    }
+  }
+  function setVizOpt(k, v) {
+    const mode = S.vizMode; if (!mode) return;
+    prefs.vizOpts = prefs.vizOpts || {}; prefs.vizOpts[mode] = Object.assign({}, prefs.vizOpts[mode], { [k]: v }); savePrefs();
+    const i = S.viz[mode]; if (i && i.setOptions) i.setOptions(prefs.vizOpts[mode]);
+  }
+  $('btnVizOpts').onclick = e => {
+    e.stopPropagation();
+    const p = $('vizOptsPop'), was = p.hidden;
+    closePopups('vizOptsPop'); if (!was) { p.hidden = true; return; }
+    fillVizOpts(); p.hidden = false; $('btnVizOpts').classList.add('on');
+    const r = $('btnVizOpts').getBoundingClientRect(), w = p.offsetWidth || 300;
+    p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; p.style.right = 'auto';
+    p.style.top = (r.bottom + 8) + 'px'; p.style.bottom = 'auto';
+  };
+  $('vizOptsPop').onclick = e => {
+    e.stopPropagation();
+    const b = e.target.closest('.seg button[data-k]'); if (!b) return;
+    setVizOpt(b.dataset.k, JSON.parse(b.dataset.v));
+    for (const x of b.parentElement.children) x.classList.toggle('on', x === b);
+  };
+  $('vizOptsPop').onchange = e => { const c = e.target; if (c.matches('input[type=checkbox][data-k]')) setVizOpt(c.dataset.k, c.checked); };
+  /* ---- cascata: todas as notas da trilha em ordem de execução (com repetições), em ticks do player ---- */
+  function buildTimeline(ti) {
+    const tc = api.tickCache; if (!tc || !S.score || ti < 0 || !tc.masterBars || !tc.masterBars.length) return null;
+    const t = S.score.tracks[ti]; if (!t) return null;
+    const notes = [], bars = [];
+    for (const L of tc.masterBars) {
+      const mb = L.masterBar; if (!mb) continue;
+      bars.push({ tick: L.start, n: mb.index + 1 });
+      for (const st of t.staves) {
+        const bar = st.bars[mb.index]; if (!bar) continue;
+        for (const v of bar.voices) for (const b of v.beats) {
+          if (b.isRest || !b.notes.length) continue;
+          for (const n of b.notes) {
+            if (n.isTieDestination || n.isDead) continue;
+            const o = noteFor3d(n); if (o.pitch == null) continue;
+            let dur = b.playbackDuration, x = n, g = 0;
+            while (x.tieDestination && g++ < 64) { x = x.tieDestination; dur += x.beat.playbackDuration; }
+            notes.push({ pitch: o.pitch, s: L.start + b.playbackStart, e: L.start + b.playbackStart + dur });
+          }
+        }
+      }
+    }
+    return { notes, bars };
+  }
+  function barAtTick(tick) {
+    const tc = api.tickCache, a = tc && tc.masterBars; if (!a || !a.length) return 0;
+    let lo = 0, hi = a.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (a[mid].start <= tick) lo = mid; else hi = mid - 1; }
+    return a[lo].masterBar ? a[lo].masterBar.index : 0;
+  }
+  function syncVizClock(tick) {
+    if (!S.fb || !S.fb.setClock) return;
+    const tk = tick != null ? tick : (S.lastTick != null ? S.lastTick : (api.tickPosition || 0));
+    S.fb.setClock(tk, S.playing, 1 / msPerTick(barAtTick(tk)));
   }
   function setVizMode(v) {
     if (!VIZ_MODS[v]) return;
@@ -1942,7 +2030,7 @@
   $('selVizView').onchange = () => {
     const v = $('selVizView').value, mode = S.vizMode; if (!mode) return;
     prefs.vizViews[mode] = v; savePrefs();
-    const inst = S.viz[mode]; if (inst) { inst._view = v; inst.setCamera(v); show3dIdle(); }
+    const inst = S.viz[mode]; if (inst) { inst._view = v; inst.setCamera(v); syncVizOptsBtn(); show3dIdle(); }
   };
   // 0 = só a nota atual; 1 = compasso atual; 2 = atual + próximo; 3 e 4 = 2 e 3 compassos à frente
   if (prefs.preview == null || prefs.preview === 'off') prefs.preview = '0';
@@ -2423,8 +2511,8 @@
   };
 
   /* ---------------- botões do topo / menus ---------------- */
-  const POPS = ['menuMore', 'viewPanel', 'keyPop', 'volPop'];
-  function closePopups(except) { POPS.forEach(id => { if (id !== except) $(id).hidden = true; }); $('btnView').classList.toggle('on', !$('viewPanel').hidden); $('btnVol').classList.toggle('on', !$('volPop').hidden); }
+  const POPS = ['menuMore', 'viewPanel', 'keyPop', 'volPop', 'vizOptsPop'];
+  function closePopups(except) { POPS.forEach(id => { if (id !== except) $(id).hidden = true; }); $('btnView').classList.toggle('on', !$('viewPanel').hidden); $('btnVol').classList.toggle('on', !$('volPop').hidden); $('btnVizOpts').classList.toggle('on', !$('vizOptsPop').hidden); }
   // toda janelinha flutuante tem ✕; e o toque fora dela só fecha (não chega na partitura nem muda a posição)
   document.querySelectorAll('[data-popclose]').forEach(b => b.onclick = e => { e.stopPropagation(); closePopups(); });
   {

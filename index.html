@@ -54,6 +54,7 @@
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 13c1.8 0 2.7-2 3.6-4S7.5 5 10 5s3.3 3 4.2 6.2 1.6 5.8 3.3 5.8c1.2 0 2-1.2 2.6-2.5l1.8.9C21 17.4 19.7 19 17.5 19c-3 0-4-3.2-4.9-6.3C11.8 9.8 11.2 7 10 7c-1.3 0-1.9 1.6-2.6 3.3C6.5 12.6 5.3 15 2 15z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M9.5 16.2L5.3 12l-1.4 1.4 5.6 5.6L20.1 8.4 18.7 7z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84a.48.48 0 00-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 00-.59.22L2.74 8.87a.47.47 0 00.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 00-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></symbol>
   <symbol id="i-flip" viewBox="0 0 24 24"><path d="M7 4l-4 4 4 4V9h10V7H7zm10 8v3H7v2h10v3l4-4z"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 2a10 10 0 110 20 10 10 0 010-20zm-1 5v6.4l5 3 1-1.7-4-2.4V7z"/></symbol>
@@ -254,6 +255,7 @@
             <option value="3" data-short="Prévia 3" data-tiny="P3">3 · Prévia: 2 compassos à frente</option>
             <option value="4" data-short="Prévia 4" data-tiny="P4">4 · Prévia: 3 compassos à frente</option>
           </select>
+          <button type="button" class="x viz-opts-btn" id="btnVizOpts" title="Ajustes desta visão" aria-haspopup="true" hidden><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg></button>
           <span class="p3d-msg" id="p3dMsg"></span>
           <button class="x fs-btn" id="btnFull" title="Tela inteira (instrumento deitado, só ele na tela)"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
           <button class="x" data-close3d title="Fechar"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -430,6 +432,11 @@
     <b class="vol-val" id="volVal">80%</b>
     <div class="vslider" id="volSlider" role="slider" tabindex="0" aria-label="Volume geral" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80"><div class="vs-track"><div class="vs-fill" id="volFill"></div></div><div class="vs-thumb" id="volThumb"></div></div>
     <button type="button" class="btn vol-mute" id="volMute"><svg class="i" aria-hidden="true"><use href="#i-vol0"/></svg><span>Mudo</span></button>
+  </div>
+  <!-- ajustes da visão do instrumento (engrenagem na barra do instrumento) -->
+  <div class="popover viz-opts" id="vizOptsPop" hidden>
+    <div class="pop-head"><b>Ajustes da visão</b><button type="button" class="x pop-x" data-popclose title="Fechar"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="vo-body" id="vizOptsBody"></div>
   </div>
   <div class="pop-shield" id="popShield" hidden></div>
 
