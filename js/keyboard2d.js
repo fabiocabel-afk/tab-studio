@@ -250,19 +250,28 @@ export class Keyboard2D {
   }
   _rr(x, y, w, h, r) { const g = this.g; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else g.rect(x, y, w, h); }
   _noteColor(m) { const { i } = natOf(m); return this.copts.colors === 'one' ? ONE_COLOR : NOTE_COLORS[i]; }
-  /** barra da nota: natural = cor cheia; sustenido = listras largas da cor com a mesma cor bem escura */
-  _bar(x, y, w, h, col, sharp) {
-    const g = this.g, r = Math.min(6, w * 0.3);
-    this._rr(x, y, w, h, r);
-    g.fillStyle = sharp ? shade(col, 0.62) : col; g.fill();
+  /** barra da nota, luminosa: halo da cor em volta, corpo de pontas retas e um filete claro no meio
+   *  (natural = cor cheia; sustenido = listras largas da cor com a mesma cor bem escura). Sem contorno. */
+  _bar(x, y, w, h, col, sharp, glow = true) {
+    const g = this.g;
+    if (glow) {
+      g.fillStyle = col;
+      g.globalAlpha = 0.13; g.fillRect(x - 5, y - 3, w + 10, h + 6);
+      g.globalAlpha = 0.24; g.fillRect(x - 2.5, y - 1.5, w + 5, h + 3);
+      g.globalAlpha = 1;
+    }
+    g.fillStyle = sharp ? shade(col, 0.62) : col; g.fillRect(x, y, w, h);
     if (sharp) {
-      g.save(); this._rr(x, y, w, h, r); g.clip();
-      g.fillStyle = col; const st = 7;
+      g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+      g.fillStyle = col; const st = Math.max(4, Math.min(7, w * 0.35));
       for (let k = -w - st * 2; k < h + w; k += st * 2) { g.beginPath(); g.moveTo(x, y + k); g.lineTo(x + w, y + k - w); g.lineTo(x + w, y + k - w + st); g.lineTo(x, y + k + st); g.closePath(); g.fill(); }
       g.restore();
     }
-    g.lineWidth = sharp ? 2 : 1; g.strokeStyle = sharp ? '#ffffff' : 'rgba(255,255,255,.55)';
-    this._rr(x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+    if (glow && w >= 5) {
+      // sustenido: só o filete fino, para as listras continuarem bem marcadas
+      if (!sharp) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + w * 0.28, y, w * 0.44, h); }
+      g.fillStyle = sharp ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.3)'; g.fillRect(x + w * 0.44, y, Math.max(1, w * 0.12), h);
+    }
   }
   _cascade(now) {
     const g = this.g, W = this.W, H = this.H, o = this.copts;
@@ -306,9 +315,11 @@ export class Keyboard2D {
       for (const n of drawList) {
         const k = keyGeo(n.pitch), { sharp } = natOf(n.pitch), col = this._noteColor(n.pitch);
         const pad = k.black ? 1 : Math.max(1.5, ww * 0.08);
-        const yb = KY - (n.s - cur) * ppt, yt = KY - (n.e - cur) * ppt + 2;
+        // notas muito curtas continuam visíveis: altura mínima de 3px e folga entre repetidas proporcional
+        const full = (n.e - n.s) * ppt, gap = Math.min(2, full * 0.25);
+        const yb = KY - (n.s - cur) * ppt, yt = Math.min(yb - 3, KY - (n.e - cur) * ppt + gap);
         const top = Math.max(-8, yt), bot = Math.min(KY, yb);
-        if (bot - top < 2) continue;
+        if (bot - top < 1) continue;
         this._bar(k.x + pad, top, k.w - pad * 2, bot - top, col, sharp);
         if (o.names && bot - top > 15 && k.w - pad * 2 > 11) {
           const { i } = natOf(n.pitch), txt = LETTERS[i] + (sharp ? '♯' : '');
@@ -323,33 +334,57 @@ export class Keyboard2D {
     }
     // linha onde as notas encostam
     g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(0, KY - 2, W, 2);
-    // teclas brancas
+    // teclas brancas: topo reto (uma linha só), pontas de baixo arredondadas; acesas = iluminadas pela cor
+    const keyPath = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, [0, 0, r, r]); else g.rect(x, y, w, h); };
+    const lab = Math.max(9, Math.min(12, ww * 0.42));
+    const sealR = Math.max(2.5, Math.min(6, ww * 0.2));
+    const seals = o.seals && o.colors !== 'one';
     for (let wi = wlo; wi < wlo + wc; wi++) {
       const m = whiteToMidi(wi), k = keyGeo(m), A = active.get(m);
       const col = this._noteColor(m);
-      this._rr(k.x + 0.5, KY, k.w - 1, kh, 4); g.fillStyle = A ? col : '#f4f1ea'; g.fill();
-      if (A) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(k.x + 1, KY, k.w - 2, Math.min(12, kh * 0.12)); }
-      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(k.x + k.w - 1, KY, 1, kh);
-      const lab = Math.max(9, Math.min(12, ww * 0.42));
-      if (o.seals && o.colors !== 'one') {
-        const r = Math.max(2.5, Math.min(6, ww * 0.2)); const cy = KY + kh - lab - r - 9;
-        g.beginPath(); g.arc(k.x + k.w / 2, cy, r, 0, Math.PI * 2); g.fillStyle = NOTE_COLORS[natOf(m).i]; g.fill();
-        g.lineWidth = 1; g.strokeStyle = A ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.25)'; g.stroke();
+      keyPath(k.x + 0.5, KY, k.w - 1, kh, 4); g.fillStyle = '#f4f1ea'; g.fill();
+      if (A) {
+        const gr = g.createLinearGradient(0, KY, 0, KY + kh);
+        gr.addColorStop(0, col); gr.addColorStop(0.55, col); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.save(); keyPath(k.x + 0.5, KY, k.w - 1, kh, 4); g.clip();
+        g.globalAlpha = 0.78; g.fillStyle = gr; g.fillRect(k.x, KY, k.w, kh);
+        g.globalAlpha = 0.42; g.fillStyle = '#ffffff'; g.fillRect(k.x + k.w * 0.32, KY, k.w * 0.36, kh * 0.7);   // miolo claro: luz por dentro
+        g.restore(); g.globalAlpha = 1;
       }
-      if (m % 12 === 0) { g.fillStyle = A ? (LIGHT_TEXT.has(col) ? '#1b1820' : '#fff') : '#8a8494'; g.font = 'bold ' + lab + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText(noteName(m), k.x + k.w / 2, KY + kh - 5); }
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(k.x + k.w - 1, KY, 1, kh);
+      // selo na ponta da tecla; o nome da oitava (C2, C3…) fica acima dele
+      const sealY = KY + kh - sealR - 5;
+      if (seals) {
+        g.beginPath(); g.arc(k.x + k.w / 2, sealY, sealR, 0, Math.PI * 2); g.fillStyle = NOTE_COLORS[natOf(m).i]; g.fill();
+        g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke();
+      }
+      if (m % 12 === 0) {
+        g.fillStyle = '#8a8494'; g.font = 'bold ' + lab + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.fillText(noteName(m), k.x + k.w / 2, seals ? sealY - sealR - 4 : KY + kh - 5);
+      }
     }
-    // teclas pretas (acesas: listradas como a nota)
+    // teclas pretas: topo reto; acesas = iluminadas (cor por dentro, mais forte em cima)
     for (let wi = wlo; wi < wlo + wc - 1; wi++) {
       const m = whiteToMidi(wi) + 1; if (!isBlack(m)) continue;
       const k = keyGeo(m), A = active.get(m), bh = kh * 0.62;
-      if (A) this._bar(k.x, KY, k.w, bh, this._noteColor(m), true);
-      else { this._rr(k.x, KY - 1, k.w, bh, 3); g.fillStyle = '#1d1b22'; g.fill(); g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(k.x + 2, KY, k.w - 4, 4); }
+      keyPath(k.x, KY, k.w, bh, 3); g.fillStyle = '#1d1b22'; g.fill();
+      if (A) {
+        const col = this._noteColor(m), gr = g.createLinearGradient(0, KY, 0, KY + bh);
+        gr.addColorStop(0, col); gr.addColorStop(1, shade(col, 0.55));
+        g.save(); keyPath(k.x, KY, k.w, bh, 3); g.clip();
+        g.globalAlpha = 0.9; g.fillStyle = gr; g.fillRect(k.x, KY, k.w, bh);
+        g.globalAlpha = 0.45; g.fillStyle = '#ffffff'; g.fillRect(k.x + k.w * 0.3, KY, k.w * 0.4, bh * 0.7);
+        g.restore(); g.globalAlpha = 1;
+      } else { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(k.x + 2, KY, k.w - 4, 4); }
     }
-    // brilho onde a nota encosta
+    // luz saindo da tecla acesa (por cima da linha de contato)
     for (const [m] of active) {
       const k = keyGeo(m), col = this._noteColor(m);
-      g.save(); g.globalAlpha = 0.6; g.shadowColor = col; g.shadowBlur = 14; g.fillStyle = col;
-      g.beginPath(); g.ellipse(k.x + k.w / 2, KY - 1, k.w * 0.6, 3, 0, 0, Math.PI * 2); g.fill(); g.restore();
+      g.save(); g.shadowColor = col; g.shadowBlur = 16; g.fillStyle = col; g.globalAlpha = 0.75;
+      g.fillRect(k.x + 1, KY - 3, k.w - 2, 3); g.restore();
+      const gr = g.createLinearGradient(0, KY - 26, 0, KY);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, col);
+      g.globalAlpha = 0.35; g.fillStyle = gr; g.fillRect(k.x - k.w * 0.2, KY - 26, k.w * 1.4, 26); g.globalAlpha = 1;
     }
     if (o.legend && o.colors !== 'one') {
       const fs = 12, lh = 18, items = NOTE_COLORS.map((c, i) => [c, LETTERS[i] + ' · ' + SOLFA[i], false]).concat([[NOTE_COLORS[0], '♯ listrado', true]]);
@@ -358,7 +393,7 @@ export class Keyboard2D {
         // em coluna, no canto
         const bw = 104, bx = W - bw - 8, by = 8;
         this._rr(bx, by, bw, lh * 8 + 8, 10); g.fillStyle = 'rgba(16,14,22,.88)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
-        items.forEach(([c, t, sh], i) => { const y = by + 8 + i * lh + lh / 2; this._bar(bx + 10, y - 6, 12, 12, c, sh); g.fillStyle = '#ece8f4'; g.fillText(t, bx + 30, y); });
+        items.forEach(([c, t, sh], i) => { const y = by + 8 + i * lh + lh / 2; this._bar(bx + 10, y - 6, 12, 12, c, sh, false); g.fillStyle = '#ece8f4'; g.fillText(t, bx + 30, y); });
       } else {
         // painel baixo: em linha(s) no alto, sem cobrir o teclado
         const iw = items.map(([, t]) => 22 + g.measureText(t).width + 12), maxW = W - 16;
@@ -368,7 +403,7 @@ export class Keyboard2D {
         const bh = rows.length * lh + 8, by = 6;
         const bw = Math.max(...rows.map(r => r[1])) + 12, bx = W - bw - 8;
         this._rr(bx, by, bw, bh, 9); g.fillStyle = 'rgba(16,14,22,.9)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
-        rows.forEach(([r], ri) => { let x = bx + 8; const y = by + 4 + ri * lh + lh / 2; for (const [[c, t, sh], wi] of r) { this._bar(x, y - 6, 12, 12, c, sh); g.fillStyle = '#ece8f4'; g.fillText(t, x + 17, y); x += wi; } });
+        rows.forEach(([r], ri) => { let x = bx + 8; const y = by + 4 + ri * lh + lh / 2; for (const [[c, t, sh], wi] of r) { this._bar(x, y - 6, 12, 12, c, sh, false); g.fillStyle = '#ece8f4'; g.fillText(t, x + 17, y); x += wi; } });
       }
     }
     if (!tl) { g.fillStyle = '#a9a3b8'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Preparando as notas…', W / 2, KY / 2); }
