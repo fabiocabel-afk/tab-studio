@@ -81,6 +81,17 @@ export class Drums3D {
     if (name === 'oil_finnish' || name === 'bd_reshead') return new THREE.MeshPhysicalMaterial({ color: C[0], metalness: C[1], roughness: C[2], clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.8 });
     return new THREE.MeshStandardMaterial({ color: C[0], metalness: C[1], roughness: C[2], envMapIntensity: name === 'oil_finnish' || name === 'bd_reshead' ? 0.55 : 1 });
   }
+  /** casco dos dois lados: laca por fora, madeira crua por dentro (no mesmo desenho, para não pesar) */
+  _shellMat(m0) {
+    if (!this._shell) {
+      const m = this._shell = m0.clone(); m.side = THREE.DoubleSide;
+      m.onBeforeCompile = sh => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.47, 0.30, 0.17);');
+      };
+      m.customProgramCacheKey = () => 'shell-inside';
+    }
+    return this._shell;
+  }
   _build(model) {
     model = model.clone(true);
     model.updateMatrixWorld(true);
@@ -92,6 +103,7 @@ export class Drums3D {
       const tag = (o.parent && o.parent.name && !o.parent.isScene && o.parent.name !== 'Scene' ? o.parent.name : o.name).split('.')[0];
       const m = /^(HEAD|CYM|PEDAL|SHELL|HW|RES|RESHEAD)_(.+)$/.exec(tag);
       const matName = o.material && o.material.name;
+      o.userData.tag = tag;
       const body = m && ['SHELL', 'HW', 'RES', 'RESHEAD'].includes(m[1]);
       if (m && (!body || DRUMS_3D.has(m[2]))) {
         const id = m[1] === 'PEDAL' ? 'pedal_' + m[2] : m[2];
@@ -128,6 +140,11 @@ export class Drums3D {
         o.geometry = geo; o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
         o.geometry.translate(-center.x, -center.y, -center.z);
         pivot.add(o);
+        // tambor "oco": sem isto, olhando por dentro (ou pelo lado do baterista no bumbo) a pele e o casco
+        // sumiam e dava para ver através. Peles: os dois lados; casco: madeira por dentro.
+        const tg = o.userData.tag || '';
+        if (/^(HEAD|RES|RESHEAD)_/.test(tg)) o.material.side = THREE.DoubleSide;
+        else if (/^SHELL_/.test(tg)) { o.material = this._shellMat(o.material); o.userData.inner = true; }
       }
       if (nrm.lengthSq() < 1e-6 || Math.abs(nrm.normalize().y) < 0.2) nrm.set(0, 1, 0);
       if (nrm.y < 0) nrm.negate();
@@ -138,6 +155,7 @@ export class Drums3D {
       this._finish(id, p);
       p.mats = p.lit.map(o => o.material); p.base = p.mats.map(m => m.color.clone());
     }
+    try { this._rigPedals(); } catch (e) { this.pedals = null; console.warn('pedal 3D sem animação', e); }
     // ponta da baqueta (uma por peça) e anel da prévia
     this.sticks = new Map(); this.rings = new Map();
     const sGeo = new THREE.SphereGeometry(1, 20, 14), rGeo = new THREE.TorusGeometry(1, 0.12, 8, 32);
@@ -190,13 +208,174 @@ export class Drums3D {
       const old = o.material;
       o.material = cym
         ? new THREE.MeshPhysicalMaterial({ color: '#ffffff', map, metalness: 1, roughness: 0.3, anisotropy: 0.8, anisotropyMap: aniso, envMapIntensity: 1.15 })
-        : new THREE.MeshStandardMaterial({ color: '#ffffff', map, metalness: 0, roughness: 0.78 });
+        : new THREE.MeshStandardMaterial({ color: '#ffffff', map, metalness: 0, roughness: 0.78, side: THREE.DoubleSide });
       o.material.emissive = new THREE.Color('#000000');
       if (old && old.dispose) old.dispose();
     }
   }
 
   /* kit da música → peça do modelo 3D */
+  /** qual pé toca o bumbo: batidas espaçadas = pé direito; batidas rápidas em sequência alternam
+   *  direito/esquerdo, como um baterista com pedal duplo */
+  _kickFoot(now, vel) {
+    const F = this.feet || (this.feet = { last: null, lastT: -1e9 });
+    const gap = now - F.lastT;
+    const foot = gap < 190 && F.last === 'R' ? 'L' : 'R';
+    const P = this.pedals && this.pedals[foot];
+    const p0 = P ? this._pressAt(P, now) : 0;
+    this.hits.set('foot' + foot, { t0: now, vel, p0 });
+    F.last = foot; F.lastT = now;
+  }
+  /** pressão do pedal (0 = solto, 1 = batedor encostado na pele), com a volta da mola */
+  _pressAt(P, now) {
+    const h = this.hits.get('foot' + P.foot); if (!h) return 0;
+    if (h.static) return 1;
+    const t = now - h.t0; if (t < 0) return 0;
+    const ATT = 22;
+    if (t < ATT) { const k = t / ATT; return h.p0 + (1 - h.p0) * (1 - (1 - k) * (1 - k)); }
+    const u = t - ATT; if (u > 700) return 0;
+    // volta puxada pela mola: passa um pouquinho do ponto de descanso e assenta
+    return Math.exp(-u / 95) * Math.cos(u * 0.012);
+  }
+  /** separa do modelo as peças móveis do pedal duplo: as duas plataformas (giram no calcanhar),
+   *  as correntes (descem com a ponta da plataforma) e os dois batedores (giram no eixo, em arco) */
+  _rigPedals() {
+    const kick = this.parts.get('kick'), ped = this.parts.get('pedal_kick');
+    if (!kick || !ped) return;
+    const comps = [];   // { o, tris:[...], box }
+    const V = new THREE.Vector3();
+    const scan = (o, off) => {
+      let g = o.geometry; if (g.index) { g = g.toNonIndexed(); o.geometry = g; }
+      const P = g.attributes.position, n = P.count / 3, par = new Int32Array(n).map((_, i) => i);
+      const f = x => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+      const seen = new Map();
+      for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+        const i = t * 3 + k, kk = Math.round(P.getX(i) * 1e4) + ',' + Math.round(P.getY(i) * 1e4) + ',' + Math.round(P.getZ(i) * 1e4);
+        if (seen.has(kk)) { const a = f(seen.get(kk)), c = f(t); if (a !== c) par[a] = c; } else seen.set(kk, t);
+      }
+      const by = new Map();
+      for (let t = 0; t < n; t++) { const r = f(t); if (!by.has(r)) by.set(r, { o, off, tris: [], box: new THREE.Box3() }); const c = by.get(r); c.tris.push(t); for (let k = 0; k < 3; k++) c.box.expandByPoint(V.fromBufferAttribute(P, t * 3 + k).add(off)); }
+      by.forEach(c => comps.push(c));
+    };
+    for (const o of kick.meshes) if (/^HW_/.test(o.userData.tag || '')) scan(o, kick.center);
+    for (const o of ped.meshes) scan(o, ped.center);
+    const inBox = (b, x0, x1, y0, y1, z0, z1) => b.min.x >= x0 && b.max.x <= x1 && b.min.y >= y0 && b.max.y <= y1 && b.min.z >= z0 && b.max.z <= z1;
+    const size = b => b.getSize(new THREE.Vector3());
+    const take = new Set();
+    // batedores: cabeça de feltro + haste + cubo, numa coluna estreita acima do eixo
+    const heads = comps.filter(c => c.o.userData.tag === 'HW_kick' && c.tris.length > 60 && size(c.box).y > 0.025 && size(c.box).y < 0.06 && c.box.min.y > 0.2 && c.box.max.y < 0.4 && c.box.max.z < -0.22);
+    if (heads.length < 1 || heads.length > 2) return;
+    const batterZ = kick.center.z;   // plano da pele de batida
+    const beaters = heads.map(h => {
+      const xb = (h.box.min.x + h.box.max.x) / 2;
+      const parts = comps.filter(c => c.o.userData.tag === 'HW_kick' && inBox(c.box, xb - 0.03, xb + 0.03, 0.13, 0.34, -0.34, -0.23));
+      const hub = parts.filter(c => c.box.max.y < 0.16).sort((a, b) => b.tris.length - a.tris.length)[0];
+      const axle = hub ? hub.box.getCenter(new THREE.Vector3()) : new THREE.Vector3(xb, 0.147, -0.256);
+      parts.forEach(c => take.add(c));
+      return { xb, parts, axle, head: h };
+    });
+    // plataformas: inclinadas, compridas, do calcanhar (longe do bumbo) até a ponta
+    const boards = comps.filter(c => c.o.userData.tag === 'PEDAL_kick' && c.box.min.z < -0.55 && c.box.max.y > 0.05);
+    const chains = comps.filter(c => c.o.userData.tag === 'PEDAL_kick' && c.box.min.y > 0.08 && c.box.max.y < 0.142 && Math.max(...size(c.box).toArray()) < 0.08);
+    if (!boards.length) return;
+    // agrupa plataformas por lado (as do pedal principal ficam perto do bumbo, no meio)
+    const sideOf = c => ((c.box.min.x + c.box.max.x) / 2 > 0.2 ? 'L' : 'R');
+    const feet = { R: { foot: 'R', boards: [], chains: [] }, L: { foot: 'L', boards: [], chains: [] } };
+    boards.forEach(c => { feet[sideOf(c)].boards.push(c); take.add(c); });
+    chains.forEach(c => { feet[sideOf(c)].chains.push(c); take.add(c); });
+    // batedor do pé direito: o do lado do pedal principal; o do esquerdo: o do lado do eixo cardã
+    beaters.sort((a, b) => a.xb - b.xb);
+    if (beaters.length === 2) { feet.R.beater = beaters[0]; feet.L.beater = beaters[1]; } else feet.R.beater = beaters[0];
+
+    // monta cada peça em um pivô; os triângulos saem da malha original
+    const build = (list, pivotPos, matFor) => {
+      const grp = new THREE.Group(); grp.position.copy(pivotPos); this.kitGroup.add(grp);
+      // um desenho por material (peças do mesmo material juntas)
+      const byMat = new Map();
+      for (const c of list) { const m = matFor(c); if (!byMat.has(m)) byMat.set(m, []); byMat.get(m).push(c); }
+      for (const [mat, cs] of byMat) {
+        const nt = cs.reduce((a, c) => a + c.tris.length, 0), pos = new Float32Array(nt * 9), nor = new Float32Array(nt * 9);
+        let j = 0;
+        for (const c of cs) {
+          const P = c.o.geometry.attributes.position, N = c.o.geometry.attributes.normal;
+          for (const t of c.tris) { for (let k = 0; k < 3; k++) { const i = t * 3 + k, w = j * 9 + k * 3; pos[w] = P.getX(i) + c.off.x - pivotPos.x; pos[w + 1] = P.getY(i) + c.off.y - pivotPos.y; pos[w + 2] = P.getZ(i) + c.off.z - pivotPos.z; if (N) { nor[w] = N.getX(i); nor[w + 1] = N.getY(i); nor[w + 2] = N.getZ(i); } } j++; }
+        }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        if (cs.every(c => c.o.geometry.attributes.normal)) g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); else g.computeVertexNormals();
+        grp.add(new THREE.Mesh(g, mat));
+      }
+      return grp;
+    };
+    const glowMats = { R: new Map(), L: new Map() };
+    const own = (foot) => c => { const m0 = c.o.material, M = glowMats[foot]; if (!M.has(m0)) { const m = m0.clone(); m.emissive = new THREE.Color('#000000'); M.set(m0, m); } return M.get(m0); };
+    this.pedals = {};
+    for (const foot of ['R', 'L']) {
+      const F = feet[foot]; if (!F.boards.length) continue;
+      // calcanhar = ponto mais baixo e mais longe do bumbo; ponta = ponto mais alto
+      const bx = new THREE.Box3(); F.boards.forEach(c => bx.union(c.box));
+      let heel = null, toe = null;
+      for (const c of F.boards) { const P = c.o.geometry.attributes.position; for (const t of c.tris) for (let k = 0; k < 3; k++) { V.fromBufferAttribute(P, t * 3 + k).add(c.off); if (V.y < 0.012 && (!heel || V.z < heel.z)) heel = V.clone(); if (!toe || V.y > toe.y) toe = V.clone(); } }
+      if (!heel || !toe) continue;
+      const dir = toe.clone().sub(heel); dir.y = 0; dir.normalize();
+      const axis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+      // sinal: girar deve abaixar a ponta
+      const tl = toe.clone().sub(heel).applyAxisAngle(axis, 0.1); if (tl.y > toe.y - heel.y) axis.negate();
+      const pitch = Math.atan2(toe.y - heel.y, Math.hypot(toe.x - heel.x, toe.z - heel.z));
+      const board = build(F.boards, heel, own(foot));
+      const chain = F.chains.length ? build(F.chains, new THREE.Vector3(), c => c.o.material) : null;
+      const P = { foot, board, chain, axis, boardMax: pitch * 0.55, toeLen: toe.clone().sub(heel).length(), mats: [...glowMats[foot].values()] };
+      if (F.beater) {
+        const B = F.beater;
+        P.beater = build(B.parts, B.axle, own(foot));
+        P.mats = [...glowMats[foot].values()];
+        // ângulo em que a cabeça encosta na pele
+        const hp = B.head; const pts = []; const HP = hp.o.geometry.attributes.position;
+        for (const t of hp.tris) for (let k = 0; k < 3; k++) pts.push(V.fromBufferAttribute(HP, t * 3 + k).add(hp.off).sub(B.axle).clone());
+        let hitA = 0.35;
+        for (let a = 0; a < 1.2; a += 0.004) { const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a); if (pts.some(p => p.clone().applyQuaternion(q).z + B.axle.z >= batterZ - 0.004)) { hitA = a; break; } }
+        P.hitA = hitA;
+      }
+      P.base = P.mats.map(m => m.color.clone());
+      this.pedals[foot] = P;
+    }
+    // tira da malha original os triângulos que agora são peças móveis
+    const byMesh = new Map(); take.forEach(c => { if (!byMesh.has(c.o)) byMesh.set(c.o, new Set()); c.tris.forEach(t => byMesh.get(c.o).add(t)); });
+    for (const [o, drop] of byMesh) {
+      const g = o.geometry, n = g.attributes.position.count / 3, keep = [];
+      for (let t = 0; t < n; t++) if (!drop.has(t)) keep.push(t);
+      const ng = new THREE.BufferGeometry();
+      for (const name of Object.keys(g.attributes)) {
+        const A = g.attributes[name], sz = A.itemSize, arr = new A.array.constructor(keep.length * 3 * sz);
+        keep.forEach((t, j) => { for (let k = 0; k < 3 * sz; k++) arr[j * 3 * sz + k] = A.array[t * 3 * sz + k]; });
+        ng.setAttribute(name, new THREE.BufferAttribute(arr, sz));
+      }
+      o.geometry = ng; g.dispose();
+    }
+    // o pedal inteiro não acende mais: só a plataforma e o batedor do pé que tocou
+    ped.mats = []; ped.base = [];
+  }
+  _animPedals(now) {
+    if (!this.pedals) return false;
+    let anim = false;
+    for (const P of Object.values(this.pedals)) {
+      const h = this.hits.get('foot' + P.foot);
+      const p = this._pressAt(P, now);
+      if (Math.abs(p) > 0.001 || P._mov) {
+        P.board.quaternion.setFromAxisAngle(P.axis, Math.max(-0.15, p) * P.boardMax);
+        if (P.chain) P.chain.position.y = -Math.max(-0.15, p) * Math.sin(P.boardMax) * P.toeLen * 0.9;
+        if (P.beater) P.beater.rotation.x = p * P.hitA;
+        P._mov = Math.abs(p) > 0.001; anim = anim || !(h && h.static);
+      }
+      // brilho verde do pé (plataforma + batedor)
+      const lv = h ? (h.static ? 0.8 : h.vel * Math.exp(-Math.max(0, now - h.t0) / 240)) : 0;
+      if (lv > 0.004 || P._lit) {
+        const c = this._tmp2 || (this._tmp2 = new THREE.Color()); c.set(LIMB_COLORS.foot);
+        P.mats.forEach((m, i) => { m.color.copy(P.base[i]).lerp(c, Math.min(0.9, lv * 1.2)); m.emissive.copy(c); m.emissiveIntensity = Math.min(0.9, lv * 0.9); });
+        P._lit = lv > 0.004; anim = true;
+      }
+    }
+    return anim;
+  }
   setKit(midis) {
     this.kit = buildKit(midis);
     const toms = this.kit.pieces.filter(p => p.tom).map(p => p.id);       // já vem agudo → grave
@@ -224,7 +403,7 @@ export class Drums3D {
       const i = this._info(n); if (!i) continue;
       if (i.v === 'pedal') { this.hits.set('hihat:p', { t0: now, vel: i.vel, limb: 'foot', v: 'pedal' }); continue; }
       this.hits.set(i.id, { t0: now, vel: i.vel, limb: i.limb, v: i.v });
-      if (i.id === 'kick') this.hits.set('pedal_kick', { t0: now, vel: i.vel, limb: 'foot' });
+      if (i.id === 'kick') this._kickFoot(now, i.vel);
     }
     this.setPreview(preview);
     this.dirty = true;
@@ -236,8 +415,8 @@ export class Drums3D {
   }
   stopAll() { this.preview = new Map(); this.dirty = true; }
   showStatic(notes) {
-    this.hits.clear();
-    for (const n of notes || []) { const i = this._info(n); if (i) this.hits.set(i.v === 'pedal' ? 'hihat:p' : i.id, { t0: 0, vel: i.vel, limb: i.limb, v: i.v, static: true }); }
+    this.hits.clear(); this.feet = null;
+    for (const n of notes || []) { const i = this._info(n); if (i) { this.hits.set(i.v === 'pedal' ? 'hihat:p' : i.id, { t0: 0, vel: i.vel, limb: i.limb, v: i.v, static: true }); if (i.id === 'kick') this.hits.set('footR', { t0: 0, vel: i.vel, static: true }); } }
     this.dirty = true;
   }
   level(key, now) {
@@ -270,7 +449,7 @@ export class Drums3D {
 
   _update(now) {
     if (!this.built) return false;
-    let anim = false;
+    let anim = this._animPedals(now);
     for (const [id, p] of this.parts) {
       const key = id;
       let lv = this.level(key, now);
