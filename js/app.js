@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.14.1';
+  const APP_VERSION = '2.15.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -1921,6 +1921,7 @@
     if (inst._view !== view) { inst._view = view; inst.setCamera(view); }
     if (inst.setTimeline && inst._tlKey !== key + '|' + S.threeTrack) { inst._tlKey = key + '|' + S.threeTrack; inst.setTimeline(() => buildTimeline(S.threeTrack)); }
     if (inst.setOptions) inst.setOptions((prefs.vizOpts || {})[mode]);
+    if (inst.setBodyColor) inst.setBodyColor(t && S.threeTrack >= 0 ? tbar.color(S.threeTrack) : null);   // guitarra 3D: pintura na cor da trilha
     syncVizClock();
     syncVizOptsBtn();
     show3dIdle();

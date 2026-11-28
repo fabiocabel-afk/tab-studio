@@ -28,7 +28,7 @@ function loadLesPaul() {
       scene.traverse(o => {
         if (!o.isMesh) return;
         const C = LP_COLORS[o.material.name];
-        if (C) o.material = new THREE.MeshStandardMaterial({ color: C[0], metalness: C[1], roughness: C[2], envMapIntensity: o.material.name === 'Finish' ? 0.4 : 1 });
+        if (C) { const nm = o.material.name; o.material = new THREE.MeshStandardMaterial({ color: C[0], metalness: C[1], roughness: C[2], envMapIntensity: nm === 'Finish' ? 0.4 : 1 }); o.material.name = nm; }
         o.userData.shared = true;
       });
       scene.updateMatrixWorld(true);
@@ -147,7 +147,7 @@ export class Fretboard3D {
     this.ro.observe(canvas.parentElement || canvas);
 
     this.setInstrument(this.tuning);
-    loadLesPaul().then(model => { this.model = model; this.setInstrument(this.tuning); }).catch(() => { /* fica a guitarra desenhada por código */ });
+    loadLesPaul().then(model => { this.model = model; this.setInstrument(this.tuning); this._applyBody(true); }).catch(() => { /* fica a guitarra desenhada por código */ });
     this.resize();
     this.setCamera('player');
     this._loop = this._loop.bind(this);
@@ -826,9 +826,44 @@ export class Fretboard3D {
     }
     this._lastR = now;
   }
+  /* ---- cor da pintura (cabeça, costas do braço e corpo) seguindo a cor da trilha ---- */
+  optionsFor() {
+    return [{ key: 'trackColor', label: 'Guitarra com a cor da trilha', type: 'check', hint: 'A pintura (cabeça, costas do braço e corpo) muda para um tom escuro da cor da trilha. A escala, os trastes e as peças de metal ficam iguais.' }];
+  }
+  setOptions(o) { this.copts = Object.assign({ trackColor: true }, o || {}); this._applyBody(); }
+  setBodyColor(hex) { this._bodyHex = hex || null; this._applyBody(); }
+  /** tom escuro e envernizado da cor da trilha (combina com o fundo escuro e não briga com as cores das cordas) */
+  static darkFinish(hex) {
+    // em sRGB (como a cor aparece na tela); a Les Paul original fica em ~0,15 de luminosidade
+    const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl, THREE.SRGBColorSpace);
+    return new THREE.Color().setHSL(hsl.h, Math.min(0.85, hsl.s), hsl.s < 0.08 ? 0.14 : 0.19, THREE.SRGBColorSpace);
+  }
+  _finishMat() {
+    if (this._fin) return this._fin;
+    if (!this.model) return null;
+    this.model.traverse(o => { if (o.isMesh && o.material && o.material.name === 'Finish') this._fin = o.material; });
+    return this._fin || null;
+  }
+  _applyBody(instant) {
+    const m = this._finishMat(); if (!m) return;
+    const on = !this.copts || this.copts.trackColor !== false;
+    const to = on && this._bodyHex ? Fretboard3D.darkFinish(this._bodyHex) : new THREE.Color(LP_COLORS.Finish[0]);
+    if (m.color.equals(to)) { this._body = null; return; }
+    if (instant) { m.color.copy(to); this._body = null; this.dirty = true; return; }
+    this._body = { from: m.color.clone(), to, t0: performance.now() };
+    this.dirty = true;
+  }
+  _bodyStep(now) {
+    const b = this._body; if (!b) return false;
+    const m = this._finishMat(); if (!m) { this._body = null; return false; }
+    const k = Math.min(1, (now - b.t0) / 500), e = k * k * (3 - 2 * k);
+    m.color.copy(b.from).lerp(b.to, e);
+    if (k >= 1) this._body = null;
+    return true;
+  }
   _loop(now) {
     if (!this.visible) return;
-    const animating = this._update(now);
+    const animating = this._update(now) | this._bodyStep(now);
     this._follow();
     this.controls.update();
     if (this.dirty || (animating && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
