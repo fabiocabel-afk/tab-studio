@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.15.1';
+  const APP_VERSION = '2.15.2';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -109,8 +109,18 @@
     if (S.playing && nb && Math.abs(nb.y - a.y) < 40 && cx(nb) > x && r.end > r.start) x += (cx(nb) - x) * Math.max(0, Math.min(1, (tick - r.start) / (r.end - r.start)));
     return { x, y: a.y, h: a.h };
   }
+  // linha fixa no meio da tela (a pauta corre por baixo dela); no lugar do cursor que anda nota a nota
+  function hzLineSync() {
+    const on = hzOn(), el = $('hzLine');
+    viewport.classList.toggle('hz-follow', on);
+    el.hidden = !on; if (!on) return;
+    el.style.left = (viewport.offsetLeft + viewport.clientWidth / 2 - 1.5) + 'px';
+    el.style.top = viewport.offsetTop + 'px'; el.style.height = viewport.clientHeight + 'px';
+  }
+  window.addEventListener('resize', () => { hzLineSync(); HZ.lastPos = -1; hzKick(); });
   function hzFrame() {
     HZ.raf = 0;
+    hzLineSync();
     if (!hzOn()) { HZ.x = null; return; }
     const t = hzTargetX();
     if (t) {
@@ -2187,7 +2197,7 @@
     api.settings.player.scrollMode = scrollModeNow();
     viewport.classList.toggle('horizontal', prefs.layout === 'Horizontal');
     api.updateSettings();
-    HZ.lastPos = -1; hzKick();
+    HZ.lastPos = -1; hzLineSync(); hzKick();
     if (S.score) renderKeepScroll();
     savePrefs();
   }
