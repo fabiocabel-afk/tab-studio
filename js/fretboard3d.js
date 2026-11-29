@@ -6,6 +6,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_FRETS } from './bass3d.js';
 
 /* Les Paul 3D: modelo "Generic Les Paul Guitar" de simonrepp (Blend Swap, licença CC0),
  * convertido para o sistema do app (x: pestana 0 → ponte 100, y: para cima, z: graves em +z). */
@@ -104,6 +105,7 @@ export class Fretboard3D {
     this.canvas = canvas;
     this.opts = opts || {};
     this.flip = !!this.opts.flip;
+    this.kind = 'guitar';
     this.visible = true;
     this.strings = [];
     this.tuning = [64, 59, 55, 50, 45, 40];
@@ -147,7 +149,7 @@ export class Fretboard3D {
     this.ro.observe(canvas.parentElement || canvas);
 
     this.setInstrument(this.tuning);
-    loadLesPaul().then(model => { this.model = model; this.setInstrument(this.tuning); this._applyBody(true); }).catch(() => { /* fica a guitarra desenhada por código */ });
+    loadLesPaul().then(model => { this.model = model; if (this.kind !== 'bass') { this.setInstrument(this.tuning, this.capo, this.kind); this._applyBody(true); } }).catch(() => { /* fica a guitarra desenhada por código */ });
     this.resize();
     this.setCamera('player');
     this._loop = this._loop.bind(this);
@@ -156,20 +158,40 @@ export class Fretboard3D {
 
   /* ---------- geometria ---------- */
   /* espaçamento real (escala 100 = 628 mm): guitarra 35 mm na pestana e 52 mm na ponte */
-  spacingAt(x) { const n = this.N; const s0 = n > 6 ? 1.27 : (n <= 5 ? 1.75 : 1.115), s1 = n > 6 ? 1.67 : (n <= 5 ? 2.6 : 1.655); return s0 + (s1 - s0) * (x / L); }
+  spacingAt(x) {
+    if (this.kind === 'bass') return this.bassSpacing(x, this.N);
+    const n = this.N; const s0 = n > 6 ? 1.27 : (n <= 5 ? 1.75 : 1.115), s1 = n > 6 ? 1.67 : (n <= 5 ? 2.6 : 1.655); return s0 + (s1 - s0) * (x / L);
+  }
+  /* baixo: cordas dentro do braço do modelo (folga de ~5 mm na pestana); na ponte, ~19 mm entre cordas no de 4 */
+  bassMargin(x) { return 0.55 + 0.095 * x / L; }
+  bassSpacing(x, n) { return (bassNeckWidth(x) * bassWidthFactor(n) - 0.24 - 2 * this.bassMargin(x)) / Math.max(1, n - 1); }
+  get frets() { return this.kind === 'bass' ? BASS_FRETS : FRETS; }
+  get yBase() { return this.kind === 'bass' ? 0.42 : 0.55; }      // altura das cordas sobre a escala
+  fretXOf(n) { return fretX(n); }
+  stringRadius(s) { return (0.045 + 0.065 * ((this.N - s) / Math.max(1, this.N - 1))) * (this.kind === 'bass' || this.N <= 5 ? 1.35 : 1); }
+  /** modelo 3D em uso (Les Paul ou baixo) */
+  curModel() { return this.kind === 'bass' ? this.bassModel : this.model; }
   // corda interna (1 = mais grave) → coordenada z
   stringZ(s, x) {
     const n = this.N; const off = (s - (n + 1) / 2) * this.spacingAt(x);
     return this.flip ? off : -off;
   }
-  halfWidth(x) { return this.spacingAt(x) * (this.N - 1) / 2 + 0.6; }
+  halfWidth(x) { return this.kind === 'bass' ? bassNeckWidth(x) * bassWidthFactor(this.N) / 2 - 0.12 : this.spacingAt(x) * (this.N - 1) / 2 + 0.6; }
 
-  setFlip(v) { this.flip = !!v; this.setInstrument(this.tuning, this.capo); if (this.camPreset === 'front') this.setCamera('front'); }
+  setFlip(v) { this.flip = !!v; this.setInstrument(this.tuning, this.capo, this.kind); if (this.camPreset === 'front') this.setCamera('front'); }
 
-  setInstrument(tuning, capo) {
+  setInstrument(tuning, capo, kind) {
     this.tuning = (tuning && tuning.length) ? tuning.slice() : [64, 59, 55, 50, 45, 40];
     this.capo = capo || 0;
     this.N = this.tuning.length;
+    // baixo de 4 a 6 cordas usa o modelo do contrabaixo; o resto, a guitarra
+    const k = kind === 'bass' && this.N >= 4 && this.N <= 6 ? 'bass' : 'guitar';
+    if (k !== this.kind) { this.kind = k; this._fin = null; this._body = null; }
+    if (k === 'bass' && !this.bassModel && !this._bassLoading) {
+      this._bassLoading = true;
+      loadBass().then(m => { this.bassModel = m; this._bassLoading = false; if (this.kind === 'bass') { this.setInstrument(this.tuning, this.capo, 'bass'); this._applyBody(true); this.setCamera(this.camPreset); } })
+        .catch(() => { this._bassLoading = false; });
+    }
     this._clearGroup(this.static); this._clearGroup(this.dyn);
     this.strings = [];
     // monta sempre na posição normal (as peças fixas são juntadas pelas coordenadas do mundo)
@@ -189,7 +211,7 @@ export class Fretboard3D {
   _addCapo() {
     if (!(this.capo > 0)) return;
     const xa = fretX(this.capo - 1), xb = fretX(this.capo), x = xb - (xb - xa) * 0.28;
-    const half = this.halfWidth(x) + 0.5, y = (this.model && this.model.userData.boardY || 0) + 0.55;
+    const cm = this.curModel(), half = this.halfWidth(x) + 0.5, y = (cm && cm.userData.boardY || 0) + this.yBase;
     const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.5, (xb - xa) * 0.3), 0.45, half * 2), new THREE.MeshStandardMaterial({ color: '#25222b', roughness: 0.6, metalness: 0.1 }));
     bar.position.set(x, y + 0.25, 0); this.static.add(bar);
     const tip = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.5, (xb - xa) * 0.3), 0.5, 0.6), new THREE.MeshStandardMaterial({ color: '#c9ccd4', roughness: 0.25, metalness: 1 }));
@@ -205,7 +227,8 @@ export class Fretboard3D {
   }
   /* ---------- Les Paul (contorno tirado das fotos de referência) ---------- */
   _buildNeck() {
-    if (this.model) { this._buildFromModel(); return; }
+    if (this.kind === 'bass' && this.bassModel) { this._buildBass(); return; }
+    if (this.kind !== 'bass' && this.model) { this._buildFromModel(); return; }
     const g = this.static;
     const bass = this.flip ? -1 : 1;            // lado das cordas graves (+z quando não invertido)
     const GOLD = new THREE.MeshStandardMaterial({ color: '#d4a943', metalness: 1.0, roughness: 0.22 });
@@ -413,6 +436,24 @@ export class Fretboard3D {
     }
     this.pickPlane = inst;
   }
+  /** contrabaixo a partir do modelo 3D (Blend Swap #4537, CC0) + trastes, números e nomes do app */
+  _buildBass() {
+    const g = this.static, bass = this.flip ? -1 : 1;
+    const root = buildBass(this, g, this.bassModel);
+    this._addFrets(g, 0);
+    [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].forEach(n => {
+      const x1 = fretX(n - 1), x2 = fretX(n);
+      const lab = fretNumSprite(String(n), n === 12 || n === 24 ? '#f2a33a' : '#e6e0f0', 2.0);
+      lab.position.set((x1 + x2) / 2, 0.3, bass * (this.halfWidth(x2) + 1.3)); g.add(lab);
+    });
+    for (let st = 1; st <= this.N; st++) {
+      const m = this.tuning[this.N - st];
+      const name = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][m % 12];
+      const lab = textSprite(name, STRING_COLORS[(this.N - st) % STRING_COLORS.length], 1.5);
+      lab.position.set(-2.4, 1.2, this.stringZ(st, 0)); g.add(lab);
+    }
+    this.pickPlane = root;
+  }
   /** trastes de metal: um pouco de luz própria (aparecem de qualquer ângulo) + reflexo do ambiente
    *  e um filete claro no alto do arame, como o brilho de um traste polido */
   _addFrets(g, by) {
@@ -421,7 +462,7 @@ export class Fretboard3D {
       shine: new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })
     };
     const M = this._fretMats;
-    for (let n = 1; n <= FRETS; n++) {
+    for (let n = 1; n <= this.frets; n++) {
       const x = fretX(n), len = this.halfWidth(x) * 2 - 0.08;
       const f = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, len, 10), M.wire);
       f.rotation.x = Math.PI / 2; f.position.set(x, by + 0.03, 0); g.add(f);
@@ -468,10 +509,10 @@ export class Fretboard3D {
   _buildStrings() {
     for (let s = 1; s <= this.N; s++) {
       const tabIdx = this.N - s;                 // 0 = corda mais aguda (topo da tablatura)
-      const r = (0.045 + 0.065 * ((this.N - s) / Math.max(1, this.N - 1))) * (this.N <= 5 ? 1.35 : 1);
+      const r = this.stringRadius(s);
       const color = new THREE.Color(STRING_COLORS[tabIdx % STRING_COLORS.length]);
       const geo = this._tubeGeometry(r);
-      const metal = new THREE.MeshStandardMaterial({ color: s <= this.N / 2 ? '#c9a86a' : '#d9dbe2', metalness: 1.0, roughness: 0.28 });
+      const metal = new THREE.MeshStandardMaterial({ color: s <= this.N / 2 && this.kind !== 'bass' ? '#c9a86a' : '#d9dbe2', metalness: 1.0, roughness: 0.28 });   // baixo: cordas de níquel
       const mesh = new THREE.Mesh(geo, metal);
       const glowGeo = this._tubeGeometry(r * 3.2);
       const glowMat = new THREE.ShaderMaterial({
@@ -513,7 +554,7 @@ export class Fretboard3D {
   /** Calcula a forma da corda: dz = deslocamento lateral (bend/vibrato), vib = amplitude da vibração */
   _shapeString(st, fingerX, dz, vibAmp, phase) {
     const geos = [st.mesh.geometry, st.glow.geometry];
-    const yBase = 0.55;
+    const yBase = this.yBase;
     for (const g of geos) {
       const r = g.userData.r, p = g.attributes.position.array;
       for (let i = 0; i <= SEG; i++) {
@@ -552,7 +593,7 @@ export class Fretboard3D {
     this.pv.forEach((ring, i) => {
       const n = items[i]; ring.visible = !!n; if (!n) return;
       const x = n.fret > 0 ? fretX(n.fret) - (fretX(n.fret) - fretX(n.fret - 1)) * 0.3 : -1.0;
-      ring.position.set(x, 0.75, this.stringZ(n.string, x));
+      ring.position.set(x, this.yBase + 0.2, this.stringZ(n.string, x));
       ring.material.color.set(this.strings[n.string].color);
       ring.userData.n = n;
     });
@@ -651,14 +692,14 @@ export class Fretboard3D {
       if (level > 0) {
         st.marker.visible = true;
         const mx = fret > 0 ? fingerX : -1.0;
-        st.marker.position.set(mx, 0.75, this.stringZ(s, mx) + (fret > 0 ? dz : 0));
+        st.marker.position.set(mx, this.yBase + 0.2, this.stringZ(s, mx) + (fret > 0 ? dz : 0));
         // cresce ao tocar (a prévia vira a esfera cheia)
         const grow = st.static ? 1 : Math.min(1, 0.55 + 0.45 * (now - (st.hitT || st.t0)) / 140);
         st.marker.scale.setScalar((0.75 + 0.45 * level) * grow);
         const txt = n && n.dead ? 'x' : String(fret);
         if (st.labelText !== txt) { st.labelText = txt; this._setLabel(st.label, txt, st.color.getStyle()); }
         st.label.visible = true;
-        st.label.position.set(mx, 2.4, this.stringZ(s, mx) + (fret > 0 ? dz : 0));
+        st.label.position.set(mx, this.yBase + 1.85, this.stringZ(s, mx) + (fret > 0 ? dz : 0));
       } else { st.marker.visible = false; st.label.visible = false; }
     }
     return animating;
@@ -756,7 +797,7 @@ export class Fretboard3D {
     if (!cnt) return;
     const aspect = this.camera.aspect || 2;
     const half = (aspect < 1.3 ? 30 : 50) / 2 - 4;
-    const goal = Math.max(half - 4, Math.min(fretX(FRETS) - half + 8, sum / cnt));
+    const goal = Math.max(half - 4, Math.min(fretX(this.frets) - half + 8, sum / cnt));
     const cur = this.controls.target.x;
     const nx = cur + (goal - cur) * 0.06;
     if (Math.abs(nx - cur) < 0.01) return;
@@ -784,7 +825,7 @@ export class Fretboard3D {
     this.canvas.addEventListener('pointermove', e => {
       if (e.pointerType !== 'mouse') return;
       toNdc(e); const hit = this._pick();
-      if (hit) { const x = hit.fret > 0 ? fretX(hit.fret) - (fretX(hit.fret) - fretX(hit.fret - 1)) * 0.3 : -1.0; this.hover.visible = true; this.hover.position.set(x, 0.75, this.stringZ(hit.string, x)); }
+      if (hit) { const x = hit.fret > 0 ? fretX(hit.fret) - (fretX(hit.fret) - fretX(hit.fret - 1)) * 0.3 : -1.0; this.hover.visible = true; this.hover.position.set(x, this.yBase + 0.2, this.stringZ(hit.string, x)); }
       else this.hover.visible = false;
       this.dirty = true;
     });
@@ -801,13 +842,13 @@ export class Fretboard3D {
     // raio no espaço da guitarra (na visão de frente ela está girada)
     this.raycaster.ray.applyMatrix4(this.rig.matrixWorld.clone().invert());
     // interseção com o plano da escala (y = 0.55, altura das cordas)
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.55);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.yBase);
     const pt = new THREE.Vector3();
     if (!this.raycaster.ray.intersectPlane(plane, pt)) return null;
-    if (pt.x < -5 || pt.x > fretX(FRETS) + 1) return null;
+    if (pt.x < -5 || pt.x > fretX(this.frets) + 1) return null;
     if (Math.abs(pt.z) > this.halfWidth(Math.max(0, pt.x)) + 0.4) return null;
     let fret = 0;
-    if (pt.x > 0) { for (let n = 1; n <= FRETS; n++) { if (pt.x <= fretX(n)) { fret = n; break; } } if (!fret) fret = FRETS; }
+    if (pt.x > 0) { for (let n = 1; n <= this.frets; n++) { if (pt.x <= fretX(n)) { fret = n; break; } } if (!fret) fret = this.frets; }
     let best = 1, bd = Infinity;
     for (let s = 1; s <= this.N; s++) { const d = Math.abs(this.stringZ(s, Math.max(0, pt.x)) - pt.z); if (d < bd) { bd = d; best = s; } }
     return { string: best, fret };
@@ -828,7 +869,7 @@ export class Fretboard3D {
   }
   /* ---- cor da pintura (cabeça, costas do braço e corpo) seguindo a cor da trilha ---- */
   optionsFor() {
-    return [{ key: 'trackColor', label: 'Guitarra com a cor da trilha', type: 'check', hint: 'A pintura (cabeça, costas do braço e corpo) muda para um tom escuro da cor da trilha. A escala, os trastes e as peças de metal ficam iguais.' }];
+    return [{ key: 'trackColor', label: 'Instrumento com a cor da trilha', type: 'check', hint: 'A pintura do corpo (na guitarra, também a cabeça e as costas do braço) muda para um tom escuro da cor da trilha. A escala, os trastes e as peças de metal ficam iguais.' }];
   }
   setOptions(o) { this.copts = Object.assign({ trackColor: true }, o || {}); this._applyBody(); }
   setBodyColor(hex) { this._bodyHex = hex || null; this._applyBody(); }
@@ -839,15 +880,17 @@ export class Fretboard3D {
     return new THREE.Color().setHSL(hsl.h, Math.min(0.85, hsl.s), hsl.s < 0.08 ? 0.14 : 0.19, THREE.SRGBColorSpace);
   }
   _finishMat() {
-    if (this._fin) return this._fin;
-    if (!this.model) return null;
-    this.model.traverse(o => { if (o.isMesh && o.material && o.material.name === 'Finish') this._fin = o.material; });
+    const md = this.curModel();
+    if (this._fin && this._finOf === md) return this._fin;
+    this._fin = null; this._finOf = md;
+    if (!md) return null;
+    md.traverse(o => { if (o.isMesh && o.material && o.material.name === 'Finish') this._fin = o.material; });
     return this._fin || null;
   }
   _applyBody(instant) {
     const m = this._finishMat(); if (!m) return;
     const on = !this.copts || this.copts.trackColor !== false;
-    const to = on && this._bodyHex ? Fretboard3D.darkFinish(this._bodyHex) : new THREE.Color(LP_COLORS.Finish[0]);
+    const to = on && this._bodyHex ? Fretboard3D.darkFinish(this._bodyHex) : new THREE.Color(this.kind === 'bass' ? BASS_FINISH : LP_COLORS.Finish[0]);
     if (m.color.equals(to)) { this._body = null; return; }
     if (instant) { m.color.copy(to); this._body = null; this.dirty = true; return; }
     this._body = { from: m.color.clone(), to, t0: performance.now() };

@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.16.2';
+  const APP_VERSION = '2.17.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -347,6 +347,13 @@
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   function midiName(m) { return NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1); }
   function trackTuning(t) { return t.staves[0].tuning || []; }
+  /** trilha de baixo: som de baixo (programas MIDI 32–39) ou afinação bem grave (corda mais grave em Lá 1 ou abaixo) */
+  function isBassTrack(t) {
+    const prog = t.playbackInfo ? t.playbackInfo.program : -1;
+    if (prog >= 32 && prog <= 39) return true;
+    const tu = trackTuning(t); if (!tu.length || tu.length > 6) return false;
+    return Math.min(...tu) <= 33 && Math.max(...tu) <= 52;
+  }
   function isStringed(t) { return t && trackTuning(t).length > 0 && !t.staves[0].isPercussion; }
 
   const GM = ['Piano acústico', 'Piano brilhante', 'Piano elétrico grand', 'Honky-tonk', 'Piano elétrico 1 (Rhodes)', 'Piano elétrico 2', 'Cravo', 'Clavinet', 'Celesta', 'Glockenspiel', 'Caixa de música', 'Vibrafone', 'Marimba', 'Xilofone', 'Sinos tubulares', 'Dulcimer', 'Órgão drawbar (Hammond)', 'Órgão percussivo', 'Órgão rock', 'Órgão de igreja', 'Órgão de palheta', 'Acordeão', 'Gaita', 'Bandoneón', 'Violão nylon', 'Violão aço', 'Guitarra jazz', 'Guitarra limpa', 'Guitarra abafada', 'Guitarra overdrive', 'Guitarra distorcida', 'Harmônicos de guitarra', 'Baixo acústico', 'Baixo elétrico (dedo)', 'Baixo elétrico (palheta)', 'Baixo fretless', 'Baixo slap 1', 'Baixo slap 2', 'Synth baixo 1', 'Synth baixo 2', 'Violino', 'Viola', 'Violoncelo', 'Contrabaixo', 'Cordas tremolo', 'Cordas pizzicato', 'Harpa', 'Tímpanos', 'Cordas 1', 'Cordas 2', 'Synth cordas 1', 'Synth cordas 2', 'Coro aahs', 'Voz oohs', 'Synth voz', 'Orquestra hit', 'Trompete', 'Trombone', 'Tuba', 'Trompete surdo', 'Trompa', 'Metais', 'Synth metais 1', 'Synth metais 2', 'Sax soprano', 'Sax alto', 'Sax tenor', 'Sax barítono', 'Oboé', 'Corne inglês', 'Fagote', 'Clarinete', 'Flautim', 'Flauta', 'Flauta doce', 'Flauta de pã', 'Garrafa', 'Shakuhachi', 'Assobio', 'Ocarina', 'Lead quadrada', 'Lead serra', 'Lead calliope', 'Lead chiff', 'Lead charang', 'Lead voz', 'Lead quintas', 'Lead baixo+lead', 'Pad new age', 'Pad quente', 'Pad polysynth', 'Pad coro', 'Pad arco', 'Pad metálico', 'Pad halo', 'Pad sweep', 'FX chuva', 'FX trilha', 'FX cristal', 'FX atmosfera', 'FX brilho', 'FX goblins', 'FX ecos', 'FX sci-fi', 'Sitar', 'Banjo', 'Shamisen', 'Koto', 'Kalimba', 'Gaita de fole', 'Rabeca', 'Shanai', 'Sino', 'Agogô', 'Steel drums', 'Bloco de madeira', 'Taiko', 'Tom melódico', 'Synth bateria', 'Prato reverso', 'Ruído de traste', 'Respiração', 'Mar', 'Pássaro', 'Telefone', 'Helicóptero', 'Aplausos', 'Tiro'];
@@ -1979,7 +1986,7 @@
     const key = S.primary + '|' + (t ? trackTuning(t).join(',') : '') + '|' + capo + '|' + prefs.flip + '|' + (S.score ? S.score.title : '');
     if (inst._tsKey !== key) {
       inst._tsKey = key;
-      if (mode.startsWith('neck')) { inst.flip = prefs.flip; inst.setInstrument(t ? trackTuning(t) : [64, 59, 55, 50, 45, 40], capo); }
+      if (mode.startsWith('neck')) { inst.flip = prefs.flip; inst.setInstrument(t ? trackTuning(t) : [64, 59, 55, 50, 45, 40], capo, t && isBassTrack(t) ? 'bass' : 'guitar'); }
       else if (mode.startsWith('drum')) inst.setTrack({ drums: t ? usedDrums(t) : [] });
       else inst.setTrack({ twoStaves: t ? t.staves.length > 1 : false });
     }
