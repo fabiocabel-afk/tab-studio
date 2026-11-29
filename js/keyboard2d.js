@@ -1,6 +1,6 @@
 /* Tab Studio — teclado 2D (canvas).
  * Modos: faixa tocada (só as teclas que vêm a seguir), duas mãos (janela de ~10 teclas
- * brancas para cada mão), teclado inteiro e cascata (as notas descem até as teclas).
+ * brancas para cada mão; quando as mãos se aproximam, uma janela só de 20), teclado inteiro e cascata (as notas descem até as teclas).
  * Referência: só os Dós (C3, C4…). */
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, whiteToMidi, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
@@ -34,7 +34,8 @@ export class Keyboard2D {
     this.view = 'range';
     this.keys = new Map();
     this.hands = new HandTracker();
-    this.win = { range: { s: whiteIndex(48), c: 22, gs: whiteIndex(48), gc: 22 }, L: { s: whiteIndex(43), gs: whiteIndex(43) }, R: { s: whiteIndex(60), gs: whiteIndex(60) } };
+    this.win = { range: { s: whiteIndex(48), c: 22, gs: whiteIndex(48), gc: 22 }, L: { s: whiteIndex(43), gs: whiteIndex(43) }, R: { s: whiteIndex(60), gs: whiteIndex(60) }, M: { s: whiteIndex(43), gs: whiteIndex(43) } };
+    this.merged = false; this.mergeK = 0;   // duas mãos: janelas unidas quando as mãos se aproximam
     this.visible = true; this.dirty = true;
     this.copts = Object.assign({}, CASCADE_DEFAULTS);
     this.clk = { tick: 0, t: performance.now(), playing: false, tpms: 0.8 }; this.shown = 0;
@@ -167,6 +168,16 @@ export class Keyboard2D {
       if (hi >= s + HAND_SPAN) s = hi - HAND_SPAN + 1;
       W.gs = Math.max(0, Math.min(WHITE_COUNT - HAND_SPAN, s));
     }
+    // mãos perto (janelas se tocando ou se cruzando): viram uma janela só, com as mesmas 20 teclas;
+    // só separam de novo com folga de 3 teclas (sem ficar unindo e separando a cada nota)
+    const L = this.win.L, R = this.win.R, M = this.win.M, gap = R.gs - (L.gs + HAND_SPAN);
+    const was = this.merged;
+    if (!was && gap < 1) this.merged = true; else if (was && gap >= 3) this.merged = false;
+    if (this.merged) {
+      const lo = Math.min(L.gs, R.gs), hi = Math.max(L.gs, R.gs) + HAND_SPAN;
+      const ms = Math.max(0, Math.min(WHITE_COUNT - 2 * HAND_SPAN, Math.round((lo + hi) / 2 - HAND_SPAN)));
+      M.gs = ms; if (!was) M.s = ms;
+    }
   }
 
   _level(k, now) {
@@ -250,12 +261,19 @@ export class Keyboard2D {
     const top = 20, kh = H - top - 6;
     if (this.view === 'full') { this._mini(6, [[0, WHITE_COUNT, '#f2a33a']]); this._region(6, top, W - 12, kh, 0, WHITE_COUNT); return; }
     if (this.view === 'range') { const R = this.win.range; this._mini(6, [[R.s, R.c, '#f2a33a']]); this._region(6, top, W - 12, kh, R.s, R.c); return; }
-    // duas mãos
-    const gap = 14, half = (W - 12 - gap) / 2, L = this.win.L, R = this.win.R;
-    this._mini(6, [[L.s, HAND_SPAN, HAND_COLORS.L], [R.s, HAND_SPAN, HAND_COLORS.R]]);
-    this._region(6, top + 14, half, kh - 14, L.s, HAND_SPAN, 'Mão esquerda');
-    this._region(6 + half + gap, top + 14, half, kh - 14, R.s, HAND_SPAN, 'Mão direita');
-    g.fillStyle = '#3a3546'; g.fillRect(6 + half + gap / 2 - 1, top + 6, 2, kh - 6);
+    // duas mãos: separadas (uma janela para cada) ou unidas (uma janela de 20 teclas); a troca desliza
+    const L = this.win.L, R = this.win.R, M = this.win.M, k = this.mergeK;
+    if (k > 0.985) {
+      this._mini(6, [[M.s, 2 * HAND_SPAN, '#c9b8e8']]);
+      this._region(6, top + 14, W - 12, kh - 14, M.s, 2 * HAND_SPAN, 'Duas mãos');
+      return;
+    }
+    const gap = 14 * (1 - k), half = (W - 12 - gap) / 2;
+    const wsL = L.s + (M.s - L.s) * k, wsR = R.s + (M.s + HAND_SPAN - R.s) * k;
+    this._mini(6, [[wsL, HAND_SPAN, HAND_COLORS.L], [wsR, HAND_SPAN, HAND_COLORS.R]]);
+    this._region(6, top + 14, half, kh - 14, wsL, HAND_SPAN, k < 0.5 ? 'Mão esquerda' : 'Duas mãos');
+    this._region(6 + half + gap, top + 14, half, kh - 14, wsR, HAND_SPAN, k < 0.5 ? 'Mão direita' : '');
+    if (k < 0.9) { g.globalAlpha = 1 - k; g.fillStyle = '#3a3546'; g.fillRect(6 + half + gap / 2 - 1, top + 6, 2, kh - 6); g.globalAlpha = 1; }
   }
   _rr(x, y, w, h, r) { const g = this.g; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else g.rect(x, y, w, h); }
   _noteColor(m) {
@@ -408,7 +426,8 @@ export class Keyboard2D {
     const k = 1 - Math.exp(-dt / 160);
     let moving = false;
     const ease = (o, a, b) => { if (Math.abs(o[b] - o[a]) > 0.002) { o[a] += (o[b] - o[a]) * k; moving = true; } else o[a] = o[b]; };
-    ease(this.win.range, 's', 'gs'); ease(this.win.range, 'c', 'gc'); ease(this.win.L, 's', 'gs'); ease(this.win.R, 's', 'gs');
+    ease(this.win.range, 's', 'gs'); ease(this.win.range, 'c', 'gc'); ease(this.win.L, 's', 'gs'); ease(this.win.R, 's', 'gs'); ease(this.win.M, 's', 'gs');
+    this.mergeT = this.merged ? 1 : 0; ease(this, 'mergeK', 'mergeT');
     let anim = this.view === 'cascade' && this._casAnim; for (const kk of this.keys.values()) if (kk.active || (kk.release && now - kk.release < 260)) { anim = true; break; }
     if (this.dirty || moving || anim) { this._draw(now); this.dirty = false; }
     requestAnimationFrame(this._loop);
