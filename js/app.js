@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.15.0';
+  const APP_VERSION = '2.15.1';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -82,6 +82,59 @@
   /* ---------------- alphaTab ---------------- */
   const viewport = $('viewport');
   const atEl = $('alphaTab');
+  // contínuo (horizontal): quem rola é o app (nota tocando sempre no meio); nos outros, o alphaTab
+  function scrollModeNow() { return prefs.follow && prefs.layout !== 'Horizontal' ? at.ScrollMode.Continuous : at.ScrollMode.Off; }
+  /* ---- horizontal contínuo: a partitura corre e a nota que está tocando fica no meio da tela ---- */
+  const HZ = { raf: 0, tickAt: 0, lastPos: -1, x: null, userAt: 0 };
+  function hzOn() { return prefs.layout === 'Horizontal' && prefs.follow && !!S.score; }
+  function hzBounds(b) { try { const bb = api.boundsLookup && api.boundsLookup.findBeat(b); return bb ? bb.visualBounds : null; } catch (e) { return null; } }
+  function hzBeatAt(r) {
+    if (!r) return null;
+    let a = r.beat ? hzBounds(r.beat) : null;
+    if (!a && r.beatLookup) for (const h of r.beatLookup.highlightedBeats) { a = hzBounds(h.beat); if (a) break; }
+    return a;
+  }
+  function hzTick() {
+    if (!S.playing) return api.tickPosition;
+    const t0 = S.lastTick || 0, r = findAt(S.primary, t0);
+    return t0 + Math.min(800, performance.now() - HZ.tickAt) / msPerTick(r && r.beat ? r.beat.voice.bar.index : 0);
+  }
+  // x (dentro da partitura) que deve ficar no meio: o meio da nota, deslizando até a próxima enquanto toca
+  function hzTargetX() {
+    const tick = hzTick(), r = findAt(S.primary, tick); if (!r) return null;
+    const a = hzBeatAt(r); if (!a) return null;
+    const cx = v => v.x + v.w / 2;
+    let x = cx(a);
+    const nb = r.nextBeat ? hzBounds(r.nextBeat) : null;
+    if (S.playing && nb && Math.abs(nb.y - a.y) < 40 && cx(nb) > x && r.end > r.start) x += (cx(nb) - x) * Math.max(0, Math.min(1, (tick - r.start) / (r.end - r.start)));
+    return { x, y: a.y, h: a.h };
+  }
+  function hzFrame() {
+    HZ.raf = 0;
+    if (!hzOn()) { HZ.x = null; return; }
+    const t = hzTargetX();
+    if (t) {
+      const want = atEl.offsetLeft + t.x - viewport.clientWidth / 2;
+      const max = viewport.scrollWidth - viewport.clientWidth;
+      const goal = Math.max(0, Math.min(max, want));
+      if (S.playing) viewport.scrollLeft = goal;
+      else {
+        // parado: desliza até a nota (passo a passo, clique, salto de compasso)
+        const cur = viewport.scrollLeft, d = goal - cur;
+        viewport.scrollLeft = Math.abs(d) < 1.5 ? goal : cur + d * 0.25;
+        if (Math.abs(d) >= 1.5) HZ.raf = requestAnimationFrame(hzFrame);
+      }
+      // linha (trilha) fora da tela na vertical: traz para perto
+      const top = atEl.offsetTop + t.y, vh = viewport.clientHeight;
+      if (top < viewport.scrollTop + 10 || top + t.h > viewport.scrollTop + vh - 10) viewport.scrollTop = Math.max(0, top - Math.max(20, (vh - t.h) / 3));
+    }
+    if (S.playing) HZ.raf = requestAnimationFrame(hzFrame);
+  }
+  function hzKick() {
+    if (!hzOn() || HZ.raf) return;
+    if (!S.playing) { const p = api.tickPosition; if (p === HZ.lastPos) return; HZ.lastPos = p; }
+    HZ.raf = requestAnimationFrame(hzFrame);
+  }
   const settings = {
     core: {
       fontDirectory: new URL('font/', location.href).href,
@@ -102,7 +155,7 @@
       enableUserInteraction: true,
       soundFont: window.TABSTUDIO_SF_B64 ? undefined : new URL('soundfont/sonivox.sf3', location.href).href,
       scrollElement: viewport,
-      scrollMode: prefs.follow ? at.ScrollMode.Continuous : at.ScrollMode.Off
+      scrollMode: scrollModeNow()
     }
   };
   let api;
@@ -701,8 +754,9 @@
     $('plCur').textContent = fmtTime(e.currentTime); $('plEnd').textContent = fmtTime(e.endTime);
     if (!S.seeking && e.endTime > 0) { $('rngSeek').value = Math.round(e.currentTime / e.endTime * 1000); paintRange($('rngSeek')); }
     loopCycleCheck(e.currentTick);
-    S.lastTick = e.currentTick;
+    S.lastTick = e.currentTick; HZ.tickAt = performance.now();
     syncVizClock(e.currentTick);
+    hzKick();
     if (!S.playing) scheduleIdle();   // parado: ao mudar de lugar, o instrumento mostra as notas dali
   });
   // depois de trocar de música: espera o MIDI e o desenho ficarem prontos (o trecho depende dos dois)
@@ -727,7 +781,8 @@
   api.renderFinished.on(() => {
     if (S.pendingScroll) { const p = S.pendingScroll; S.pendingScroll = null; viewport.scrollTop = p.top; viewport.scrollLeft = p.left; }
   });
-  api.postRenderFinished.on(() => { drawCursor(); });
+  api.postRenderFinished.on(() => { drawCursor(); HZ.lastPos = -1; hzKick(); });
+  api.playerStateChanged.on(() => { HZ.lastPos = -1; if (HZ.raf) { cancelAnimationFrame(HZ.raf); HZ.raf = 0; } hzKick(); });
   api.beatMouseDown.on(beat => {
     if (!S.edit || !beat) return;
     const c = Ops.cursorFromBeat(beat, S.cur.string);
@@ -2129,9 +2184,10 @@
     api.settings.notation.rhythmMode = at.TabRhythmMode[STAVES[effStave()][1]];
     api.settings.display.layoutMode = at.LayoutMode[prefs.layout];
     api.settings.display.scale = prefs.zoom / 100;
-    api.settings.player.scrollMode = prefs.follow ? at.ScrollMode.Continuous : at.ScrollMode.Off;
+    api.settings.player.scrollMode = scrollModeNow();
     viewport.classList.toggle('horizontal', prefs.layout === 'Horizontal');
     api.updateSettings();
+    HZ.lastPos = -1; hzKick();
     if (S.score) renderKeepScroll();
     savePrefs();
   }

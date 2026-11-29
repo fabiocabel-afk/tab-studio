@@ -814,3 +814,5 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
   .p3d-bar:has(#btnVizOpts:not([hidden])) .x { width: 30px; }
   .p3d-bar:has(#btnVizOpts:not([hidden])) .cs { padding: 0 4px 0 6px; gap: 2px; }
 }
+/* contínuo (horizontal): a folha cresce com a música para a tela poder correr de lado */
+#viewport.horizontal #alphaTab { width: max-content; min-width: calc(100% - 20px); }
