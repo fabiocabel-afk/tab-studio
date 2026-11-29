@@ -19,6 +19,9 @@ function hex3(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
 function toHex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
 /* sustenido: mistura das duas brancas vizinhas, num tom mais escuro (cor lisa: não "anda" como listra) */
 export function sharpMix(a, b) { const A = hex3(a), B = hex3(b); return toHex(A.map((v, i) => (v + B[i]) / 2 * 0.72)); }
+const LABEL_DIM = '#8f889d';   // nome ainda caindo: mais apagado; fica branco quando encosta no teclado
+/* tecla branca acesa: a mesma cor, mais fraca (o branco da tecla clareia a cor) */
+export function keyTint(hex) { const A = hex3(hex), B = hex3('#f4f1ea'); return toHex(A.map((v, i) => v * 0.62 + B[i] * 0.38)); }
 function lightBg(hex) { const [r, g, b] = hex3(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55; }
 export const CASCADE_DEFAULTS = { colors: 'seal', seals: true, names: true, legend: false, fall: 3 };
 function natOf(m) { const pc = ((m % 12) + 12) % 12; let i = NAT_PC.indexOf(pc); const sharp = i < 0; if (sharp) i = NAT_PC.indexOf(pc - 1); return { i, sharp }; }
@@ -323,7 +326,7 @@ export class Keyboard2D {
           if (below != null && ly + lh > below - 1 && ly !== sticky) continue;   // sem espaço até a nota de baixo
           if (ly + lh < 0) continue;
           const over = top < ly + lh && bot > ly;   // o nome está dentro da cor da barra
-          labels.push({ x: k.x + k.w / 2, y: ly, txt: LETTERS[i] + (sharp ? '♯' : ''), c: over ? (lightBg(col) ? '#141218' : '#ffffff') : '#ffffff' });
+          labels.push({ x: k.x + k.w / 2, y: ly, txt: LETTERS[i] + (sharp ? '♯' : ''), c: ly === sticky ? (over && lightBg(col) ? '#141218' : '#ffffff') : LABEL_DIM });
         }
       }
       g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
@@ -350,7 +353,7 @@ export class Keyboard2D {
     g.fillStyle = '#0b0a10'; g.fillRect(0, KY, W, kh + 2);   // fundo do teclado (aparece quando a tecla afunda)
     for (let wi = wlo; wi < wlo + wc; wi++) {
       const m = whiteToMidi(wi), k = keyGeo(m), A = active.get(m), v = P.get(m) || 0, dy = v * DIP;
-      const col = this._noteColor(m);
+      const col = keyTint(this._noteColor(m));
       keyPath(k.x + 0.5, KY + dy, k.w - 1, kh - dy, 4); g.fillStyle = A ? col : '#f4f1ea'; g.fill();
       if (v > 0) {   // sombra no alto da tecla afundada
         const gr = g.createLinearGradient(0, KY + dy, 0, KY + dy + 10); gr.addColorStop(0, 'rgba(0,0,0,' + (0.35 * v) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
