@@ -12,11 +12,17 @@ const RANGE_MIN = 15;      // mínimo de teclas brancas no modo faixa
 export const NOTE_COLORS = ['#E53935', '#F57C00', '#FDD835', '#43A047', '#1565C0', '#64B5F6', '#8E24AA'];
 const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], SOLFA = ['Dó', 'Ré', 'Mi', 'Fá', 'Sol', 'Lá', 'Si'];
 const NAT_PC = [0, 2, 4, 5, 7, 9, 11];
-const ONE_COLOR = '#9b5fd0';   // "uma cor só": roxo da identidade, clareado para o fundo escuro
-const LIGHT_TEXT = new Set(['#FDD835', '#64B5F6']);
+const ONE_COLOR = '#a868e0';   // "uma cor só": roxo da identidade, clareado para o fundo escuro
+/* cascata: as mesmas cores dos selos, mais vivas para saltar no fundo preto */
+export const VIVID = ['#FF4141', '#FF8C1A', '#FFE135', '#3DDC5A', '#2E6CFF', '#5CC8FF', '#B556F2'];
+function hex3(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); }
+function toHex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
+/* sustenido: mistura das duas brancas vizinhas, num tom mais escuro (cor lisa: não "anda" como listra) */
+export function sharpMix(a, b) { const A = hex3(a), B = hex3(b); return toHex(A.map((v, i) => (v + B[i]) / 2 * 0.72)); }
+function lightBg(hex) { const [r, g, b] = hex3(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55; }
 export const CASCADE_DEFAULTS = { colors: 'seal', seals: true, names: true, legend: false, fall: 3 };
 function natOf(m) { const pc = ((m % 12) + 12) % 12; let i = NAT_PC.indexOf(pc); const sharp = i < 0; if (sharp) i = NAT_PC.indexOf(pc - 1); return { i, sharp }; }
-function shade(hex, k) { const n = parseInt(hex.slice(1), 16); const f = c => Math.round(c * (1 - k)); return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')'; }
+function shade(hex, k) { return toHex(hex3(hex).map(c => c * (1 - k))); }
 
 export class Keyboard2D {
   constructor(canvas, opts) {
@@ -249,30 +255,13 @@ export class Keyboard2D {
     g.fillStyle = '#3a3546'; g.fillRect(6 + half + gap / 2 - 1, top + 6, 2, kh - 6);
   }
   _rr(x, y, w, h, r) { const g = this.g; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else g.rect(x, y, w, h); }
-  _noteColor(m) { const { i } = natOf(m); return this.copts.colors === 'one' ? ONE_COLOR : NOTE_COLORS[i]; }
-  /** barra da nota, luminosa: halo da cor em volta, corpo de pontas retas e um filete claro no meio
-   *  (natural = cor cheia; sustenido = listras largas da cor com a mesma cor bem escura). Sem contorno. */
-  _bar(x, y, w, h, col, sharp, glow = true) {
-    const g = this.g;
-    if (glow) {
-      g.fillStyle = col;
-      g.globalAlpha = 0.13; g.fillRect(x - 5, y - 3, w + 10, h + 6);
-      g.globalAlpha = 0.24; g.fillRect(x - 2.5, y - 1.5, w + 5, h + 3);
-      g.globalAlpha = 1;
-    }
-    g.fillStyle = sharp ? shade(col, 0.62) : col; g.fillRect(x, y, w, h);
-    if (sharp) {
-      g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
-      g.fillStyle = col; const st = Math.max(4, Math.min(7, w * 0.35));
-      for (let k = -w - st * 2; k < h + w; k += st * 2) { g.beginPath(); g.moveTo(x, y + k); g.lineTo(x + w, y + k - w); g.lineTo(x + w, y + k - w + st); g.lineTo(x, y + k + st); g.closePath(); g.fill(); }
-      g.restore();
-    }
-    if (glow && w >= 5) {
-      // sustenido: só o filete fino, para as listras continuarem bem marcadas
-      if (!sharp) { g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(x + w * 0.28, y, w * 0.44, h); }
-      g.fillStyle = sharp ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.3)'; g.fillRect(x + w * 0.44, y, Math.max(1, w * 0.12), h);
-    }
+  _noteColor(m) {
+    const { i, sharp } = natOf(m);
+    if (this.copts.colors === 'one') return sharp ? shade(ONE_COLOR, 0.32) : ONE_COLOR;
+    return sharp ? sharpMix(VIVID[i], VIVID[(i + 1) % 7]) : VIVID[i];
   }
+  /** barra da nota: retângulo de cor lisa, pontas retas, sem contorno nem brilho (notas juntas ficam bem separadas) */
+  _bar(x, y, w, h, col) { const g = this.g; g.fillStyle = col; g.fillRect(x, y, w, h); }
   _cascade(now) {
     const g = this.g, W = this.W, H = this.H, o = this.copts;
     const tl = this._timeline();
@@ -309,91 +298,92 @@ export class Keyboard2D {
         if (n.s <= cur + 1) active.set(n.pitch, n);
         drawList.push(n);
       }
-      // brancas primeiro, pretas por cima
-      drawList.sort((a, b) => (isBlack(a.pitch) ? 1 : 0) - (isBlack(b.pitch) ? 1 : 0));
+      const fs = Math.max(9, Math.min(13, ww * 0.5));
+      const labels = [];
+      const lowTop = new Map();   // por coluna: topo da barra de baixo (a anterior), para o nome não encavalar
+      // por tempo (as de baixo primeiro), para saber o espaço livre embaixo de cada barra
       g.save(); g.beginPath(); g.rect(0, 0, W, KY); g.clip();
-      for (const n of drawList) {
-        const k = keyGeo(n.pitch), { sharp } = natOf(n.pitch), col = this._noteColor(n.pitch);
-        const pad = k.black ? 1 : Math.max(1.5, ww * 0.08);
-        // notas muito curtas continuam visíveis: altura mínima de 3px e folga entre repetidas proporcional
-        const full = (n.e - n.s) * ppt, gap = Math.min(2, full * 0.25);
-        const yb = KY - (n.s - cur) * ppt, yt = Math.min(yb - 3, KY - (n.e - cur) * ppt + gap);
-        const top = Math.max(-8, yt), bot = Math.min(KY, yb);
-        if (bot - top < 1) continue;
-        this._bar(k.x + pad, top, k.w - pad * 2, bot - top, col, sharp);
-        if (o.names && bot - top > 15 && k.w - pad * 2 > 11) {
-          const { i } = natOf(n.pitch), txt = LETTERS[i] + (sharp ? '♯' : '');
-          const fs = Math.max(9, Math.min(13, (k.w - pad * 2) * 0.55));
-          g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'bottom';
-          g.fillStyle = !sharp && LIGHT_TEXT.has(col) ? '#1b1820' : '#ffffff';
-          if (sharp) { g.fillStyle = 'rgba(0,0,0,.55)'; const tw = g.measureText(txt).width + 6; this._rr(k.x + k.w / 2 - tw / 2, bot - fs - 6, tw, fs + 4, 4); g.fill(); g.fillStyle = '#fff'; }
-          g.fillText(txt, k.x + k.w / 2, bot - 4);
+      for (const pass of [0, 1]) {   // brancas primeiro, pretas por cima
+        for (const n of drawList) {
+          if ((isBlack(n.pitch) ? 1 : 0) !== pass) continue;
+          const k = keyGeo(n.pitch), { i, sharp } = natOf(n.pitch), col = this._noteColor(n.pitch);
+          const pad = k.black ? 1 : Math.max(1.5, ww * 0.08);
+          // notas muito curtas continuam visíveis: altura mínima de 3px e folga entre repetidas proporcional
+          const full = (n.e - n.s) * ppt, gap = Math.min(2, full * 0.25);
+          const yb = KY - (n.s - cur) * ppt, yt = Math.min(yb - 3, KY - (n.e - cur) * ppt + gap);
+          const top = Math.max(-8, yt), bot = Math.min(KY, yb);
+          const below = lowTop.get(n.pitch); lowTop.set(n.pitch, top);
+          if (bot - top < 1) continue;
+          this._bar(k.x + pad, top, k.w - pad * 2, bot - top, col);
+          if (!o.names || ww < 11) continue;
+          // nome embaixo da barra (a barra empurra); ao chegar no teclado, fica parado em cima da tecla até a nota acabar
+          const lh = fs + 3, sticky = KY - lh - 1;
+          let ly = bot + 2;
+          if (ly > sticky) ly = sticky;
+          if (below != null && ly + lh > below - 1 && ly !== sticky) continue;   // sem espaço até a nota de baixo
+          if (ly + lh < 0) continue;
+          const over = top < ly + lh && bot > ly;   // o nome está dentro da cor da barra
+          labels.push({ x: k.x + k.w / 2, y: ly, txt: LETTERS[i] + (sharp ? '♯' : ''), c: over ? (lightBg(col) ? '#141218' : '#ffffff') : '#ffffff' });
         }
       }
+      g.font = 'bold ' + fs + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+      for (const L of labels) { g.fillStyle = L.c; g.fillText(L.txt, L.x, L.y + 1); }
+      this._lastLabels = labels;
       g.restore();
     }
+    // tecla afundando: cada tecla tocada desce um pouco (animação curta, solta e volta)
+    const P = this._press || (this._press = new Map());
+    const dtp = Math.min(60, now - (this._pressAt || now)); this._pressAt = now;
+    const kp = 1 - Math.exp(-dtp / 32);
+    for (const m of active.keys()) if (!P.has(m)) P.set(m, 0);
+    let pressing = false;
+    for (const [m, v] of P) { const goal = active.has(m) ? 1 : 0, nv = Math.abs(goal - v) < 0.02 ? goal : v + (goal - v) * kp; if (nv !== goal) pressing = true; if (nv === 0 && !goal) P.delete(m); else P.set(m, nv); }
+    this._pressing = pressing;
     // linha onde as notas encostam
     g.fillStyle = 'rgba(255,255,255,.28)'; g.fillRect(0, KY - 2, W, 2);
-    // teclas brancas: topo reto (uma linha só), pontas de baixo arredondadas; acesas = iluminadas pela cor
+    // teclas: topo reto, pontas de baixo arredondadas; tocada = cor da nota até a ponta, afundando um pouco
     const keyPath = (x, y, w, h, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, [0, 0, r, r]); else g.rect(x, y, w, h); };
     const lab = Math.max(9, Math.min(12, ww * 0.42));
     const sealR = Math.max(2.5, Math.min(6, ww * 0.2));
     const seals = o.seals && o.colors !== 'one';
+    const DIP = Math.max(2, Math.min(5, kh * 0.04));
+    g.fillStyle = '#0b0a10'; g.fillRect(0, KY, W, kh + 2);   // fundo do teclado (aparece quando a tecla afunda)
     for (let wi = wlo; wi < wlo + wc; wi++) {
-      const m = whiteToMidi(wi), k = keyGeo(m), A = active.get(m);
+      const m = whiteToMidi(wi), k = keyGeo(m), A = active.get(m), v = P.get(m) || 0, dy = v * DIP;
       const col = this._noteColor(m);
-      keyPath(k.x + 0.5, KY, k.w - 1, kh, 4); g.fillStyle = '#f4f1ea'; g.fill();
-      if (A) {
-        const gr = g.createLinearGradient(0, KY, 0, KY + kh);
-        gr.addColorStop(0, col); gr.addColorStop(0.55, col); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.save(); keyPath(k.x + 0.5, KY, k.w - 1, kh, 4); g.clip();
-        g.globalAlpha = 0.78; g.fillStyle = gr; g.fillRect(k.x, KY, k.w, kh);
-        g.globalAlpha = 0.42; g.fillStyle = '#ffffff'; g.fillRect(k.x + k.w * 0.32, KY, k.w * 0.36, kh * 0.7);   // miolo claro: luz por dentro
-        g.restore(); g.globalAlpha = 1;
+      keyPath(k.x + 0.5, KY + dy, k.w - 1, kh - dy, 4); g.fillStyle = A ? col : '#f4f1ea'; g.fill();
+      if (v > 0) {   // sombra no alto da tecla afundada
+        const gr = g.createLinearGradient(0, KY + dy, 0, KY + dy + 10); gr.addColorStop(0, 'rgba(0,0,0,' + (0.35 * v) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(k.x + 0.5, KY + dy, k.w - 1, 10);
       }
-      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(k.x + k.w - 1, KY, 1, kh);
-      // selo na ponta da tecla; o nome da oitava (C2, C3…) fica acima dele
-      const sealY = KY + kh - sealR - 5;
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(k.x + k.w - 1, KY + dy, 1, kh - dy);
+      // selo na ponta da tecla (cresce no toque); o nome da oitava (C2, C3…) fica acima dele
+      const sealY = KY + kh - sealR - 5, r = sealR * (1 + 0.45 * v);
       if (seals) {
-        g.beginPath(); g.arc(k.x + k.w / 2, sealY, sealR, 0, Math.PI * 2); g.fillStyle = NOTE_COLORS[natOf(m).i]; g.fill();
-        g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.25)'; g.stroke();
+        g.beginPath(); g.arc(k.x + k.w / 2, sealY, r, 0, Math.PI * 2); g.fillStyle = NOTE_COLORS[natOf(m).i]; g.fill();
+        g.lineWidth = A ? 1.6 : 1; g.strokeStyle = A ? '#ffffff' : 'rgba(0,0,0,.25)'; g.stroke();
       }
       if (m % 12 === 0) {
-        g.fillStyle = '#8a8494'; g.font = 'bold ' + lab + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-        g.fillText(noteName(m), k.x + k.w / 2, seals ? sealY - sealR - 4 : KY + kh - 5);
+        g.fillStyle = A ? (lightBg(col) ? '#141218' : '#ffffff') : '#8a8494'; g.font = 'bold ' + lab + 'px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+        g.fillText(noteName(m), k.x + k.w / 2, seals ? sealY - sealR * 1.45 - 3 : KY + kh - 5);
       }
     }
-    // teclas pretas: topo reto; acesas = iluminadas (cor por dentro, mais forte em cima)
+    // teclas pretas
     for (let wi = wlo; wi < wlo + wc - 1; wi++) {
       const m = whiteToMidi(wi) + 1; if (!isBlack(m)) continue;
-      const k = keyGeo(m), A = active.get(m), bh = kh * 0.62;
-      keyPath(k.x, KY, k.w, bh, 3); g.fillStyle = '#1d1b22'; g.fill();
-      if (A) {
-        const col = this._noteColor(m), gr = g.createLinearGradient(0, KY, 0, KY + bh);
-        gr.addColorStop(0, col); gr.addColorStop(1, shade(col, 0.55));
-        g.save(); keyPath(k.x, KY, k.w, bh, 3); g.clip();
-        g.globalAlpha = 0.9; g.fillStyle = gr; g.fillRect(k.x, KY, k.w, bh);
-        g.globalAlpha = 0.45; g.fillStyle = '#ffffff'; g.fillRect(k.x + k.w * 0.3, KY, k.w * 0.4, bh * 0.7);
-        g.restore(); g.globalAlpha = 1;
-      } else { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(k.x + 2, KY, k.w - 4, 4); }
-    }
-    // luz saindo da tecla acesa (por cima da linha de contato)
-    for (const [m] of active) {
-      const k = keyGeo(m), col = this._noteColor(m);
-      g.save(); g.shadowColor = col; g.shadowBlur = 16; g.fillStyle = col; g.globalAlpha = 0.75;
-      g.fillRect(k.x + 1, KY - 3, k.w - 2, 3); g.restore();
-      const gr = g.createLinearGradient(0, KY - 26, 0, KY);
-      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, col);
-      g.globalAlpha = 0.35; g.fillStyle = gr; g.fillRect(k.x - k.w * 0.2, KY - 26, k.w * 1.4, 26); g.globalAlpha = 1;
+      const k = keyGeo(m), A = active.get(m), bh = kh * 0.62, v = P.get(m) || 0, dy = v * DIP * 0.8;
+      keyPath(k.x, KY + dy, k.w, bh - dy, 3); g.fillStyle = A ? this._noteColor(m) : '#1d1b22'; g.fill();
+      if (v > 0) { const gr = g.createLinearGradient(0, KY + dy, 0, KY + dy + 8); gr.addColorStop(0, 'rgba(0,0,0,' + (0.4 * v) + ')'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(k.x, KY + dy, k.w, 8); }
+      else if (!A) { g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(k.x + 2, KY, k.w - 4, 4); }
     }
     if (o.legend && o.colors !== 'one') {
-      const fs = 12, lh = 18, items = NOTE_COLORS.map((c, i) => [c, LETTERS[i] + ' · ' + SOLFA[i], false]).concat([[NOTE_COLORS[0], '♯ listrado', true]]);
+      const fs = 12, lh = 18, items = VIVID.map((c, i) => [c, LETTERS[i] + ' · ' + SOLFA[i]]).concat([[sharpMix(VIVID[0], VIVID[1]), '♯ entre as duas']]);
       g.font = fs + 'px system-ui, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
       if (lh * 8 + 8 <= KY - 12) {
         // em coluna, no canto
         const bw = 104, bx = W - bw - 8, by = 8;
         this._rr(bx, by, bw, lh * 8 + 8, 10); g.fillStyle = 'rgba(16,14,22,.88)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
-        items.forEach(([c, t, sh], i) => { const y = by + 8 + i * lh + lh / 2; this._bar(bx + 10, y - 6, 12, 12, c, sh, false); g.fillStyle = '#ece8f4'; g.fillText(t, bx + 30, y); });
+        items.forEach(([c, t], i) => { const y = by + 8 + i * lh + lh / 2; this._bar(bx + 10, y - 6, 12, 12, c); g.fillStyle = '#ece8f4'; g.fillText(t, bx + 30, y); });
       } else {
         // painel baixo: em linha(s) no alto, sem cobrir o teclado
         const iw = items.map(([, t]) => 22 + g.measureText(t).width + 12), maxW = W - 16;
@@ -403,11 +393,11 @@ export class Keyboard2D {
         const bh = rows.length * lh + 8, by = 6;
         const bw = Math.max(...rows.map(r => r[1])) + 12, bx = W - bw - 8;
         this._rr(bx, by, bw, bh, 9); g.fillStyle = 'rgba(16,14,22,.9)'; g.fill(); g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
-        rows.forEach(([r], ri) => { let x = bx + 8; const y = by + 4 + ri * lh + lh / 2; for (const [[c, t, sh], wi] of r) { this._bar(x, y - 6, 12, 12, c, sh, false); g.fillStyle = '#ece8f4'; g.fillText(t, x + 17, y); x += wi; } });
+        rows.forEach(([r], ri) => { let x = bx + 8; const y = by + 4 + ri * lh + lh / 2; for (const [[c, t], wi] of r) { this._bar(x, y - 6, 12, 12, c); g.fillStyle = '#ece8f4'; g.fillText(t, x + 17, y); x += wi; } });
       }
     }
     if (!tl) { g.fillStyle = '#a9a3b8'; g.font = '13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Preparando as notas…', W / 2, KY / 2); }
-    this._casAnim = this.clk.playing || Math.abs(this.shown - target) >= 2 || (!tl && !!this.tlFn);
+    this._casAnim = this.clk.playing || this._pressing || Math.abs(this.shown - target) >= 2 || (!tl && !!this.tlFn);
   }
   _loop(now) {
     if (!this.visible) return;
