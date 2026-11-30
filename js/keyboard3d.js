@@ -62,6 +62,22 @@ export class Keyboard3D {
     const back = new THREE.Mesh(new THREE.BoxGeometry(span, 4.5, 4), caseMat); back.position.set(0, 0.6, -KL / 2 - 2.2); this.scene.add(back);
     const felt = new THREE.Mesh(new THREE.BoxGeometry(span - 4, 0.3, 0.6), new THREE.MeshStandardMaterial({ color: '#6a0f17', roughness: 0.9 })); felt.position.set(0, 0.85, -KL / 2 - 0.1); this.scene.add(felt);
     [-1, 1].forEach(sg => { const cheek = new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.0, KL + 6), caseMat); cheek.position.set(sg * (span / 2 - 1.2), 0.2, 0.6); this.scene.add(cheek); });
+    // painel na cor da trilha (em cima da base, atrás das teclas): identifica qual teclado está tocando quando a música tem vários.
+    // A caixa continua preta; o painel fica no meio, com bordas pretas dos lados.
+    const pw = span * 0.74, pd = 2.5, r = 0.9, sh = new THREE.Shape();
+    sh.moveTo(-pw / 2 + r, -pd / 2); sh.lineTo(pw / 2 - r, -pd / 2); sh.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + r);
+    sh.lineTo(pw / 2, pd / 2 - r); sh.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - r, pd / 2); sh.lineTo(-pw / 2 + r, pd / 2);
+    sh.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - r); sh.lineTo(-pw / 2, -pd / 2 + r); sh.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + r, -pd / 2);
+    const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.06, bevelSegments: 2, curveSegments: 10 });
+    pg.rotateX(Math.PI / 2); pg.translate(0, 2.85 + 0.1, 0);
+    this.panelMat = new THREE.MeshPhysicalMaterial({ color: '#642A90', roughness: 0.32, metalness: 0.15, clearcoat: 0.8, clearcoatRoughness: 0.12, emissive: '#642A90', emissiveIntensity: 0.18 });
+    const panel = new THREE.Mesh(pg, this.panelMat); panel.name = 'trackPanel'; panel.position.z = -KL / 2 - 2.2; this.scene.add(panel);
+  }
+  /** cor da trilha no painel do teclado (sem trilha: roxo da marca) */
+  setBodyColor(hex) {
+    const c = hex || '#642A90';
+    this.panelMat.color.set(c); this.panelMat.emissive.set(c);
+    this.dirty = true;
   }
   setView(v) {
     this.view = ['player', 'top', 'full'].includes(v) ? v : 'player';
