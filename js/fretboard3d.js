@@ -8,6 +8,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_FRETS } from './bass3d.js';
 import { loadNylon, buildNylon, nylonString, nylonHalfWidth, nylonTint, NYLON_FRETS } from './nylon3d.js';
+import { loadSuperstrat, buildSuperstrat, ssSpacing, ssHalfWidth, ssSetFinish, ssSetHardware, SS_FRETS } from './superstrat3d.js';
 
 /* Les Paul 3D: modelo "Generic Les Paul Guitar" de simonrepp (Blend Swap, licença CC0),
  * convertido para o sistema do app (x: pestana 0 → ponte 100, y: para cima, z: graves em +z). */
@@ -162,12 +163,15 @@ export class Fretboard3D {
   spacingAt(x) {
     if (this.kind === 'bass') return this.bassSpacing(x, this.N);
     if (this.isNylon()) { const ex = this.nylonModel.userData.ex; return Math.abs(nylonString(ex, 5, x).z - nylonString(ex, 0, x).z) / 5; }
+    if (this.kind === 'superstrat') return ssSpacing(x, this.N);
     const n = this.N; const s0 = n > 6 ? 1.27 : (n <= 5 ? 1.75 : 1.115), s1 = n > 6 ? 1.67 : (n <= 5 ? 2.6 : 1.655); return s0 + (s1 - s0) * (x / L);
   }
   /* baixo: cordas dentro do braço do modelo (folga de ~5 mm na pestana); na ponte, ~19 mm entre cordas no de 4 */
   bassMargin(x) { return 0.55 + 0.095 * x / L; }
   bassSpacing(x, n) { return (bassNeckWidth(x) * bassWidthFactor(n) - 0.24 - 2 * this.bassMargin(x)) / Math.max(1, n - 1); }
-  get frets() { return this.kind === 'bass' ? BASS_FRETS : this.kind === 'nylon' ? NYLON_FRETS : FRETS; }
+  get frets() { return this.kind === 'bass' ? BASS_FRETS : this.kind === 'nylon' ? NYLON_FRETS : this.kind === 'superstrat' ? SS_FRETS : FRETS; }
+  /** superstrat (7 e 8 cordas, ou mais de 22 casas) já carregada */
+  isSS() { return this.kind === 'superstrat' && !!this.ssModel; }
   get yBase() { return this.kind === 'bass' ? 0.42 : this.isNylon() ? 0.2 : 0.55; }      // altura das cordas sobre a escala
   /** violão de nylon já carregado (cordas e escala seguem as medidas do modelo) */
   isNylon() { return this.kind === 'nylon' && !!this.nylonModel; }
@@ -176,14 +180,14 @@ export class Fretboard3D {
   fretXOf(n) { return fretX(n); }
   stringRadius(s) { if (this.isNylon()) return this.nylonModel.userData.ex.radii[this.N - s]; return (0.045 + 0.065 * ((this.N - s) / Math.max(1, this.N - 1))) * (this.kind === 'bass' || this.N <= 5 ? 1.35 : 1); }
   /** modelo 3D em uso (Les Paul ou baixo) */
-  curModel() { return this.kind === 'bass' ? this.bassModel : this.kind === 'nylon' && this.nylonModel ? this.nylonModel : this.model; }
+  curModel() { return this.kind === 'bass' ? this.bassModel : this.kind === 'nylon' && this.nylonModel ? this.nylonModel : this.isSS() ? this.ssModel : this.model; }
   // corda interna (1 = mais grave) → coordenada z
   stringZ(s, x) {
     if (this.isNylon()) { const z = nylonString(this.nylonModel.userData.ex, this.N - s, x).z; return this.flip ? -z : z; }
     const n = this.N; const off = (s - (n + 1) / 2) * this.spacingAt(x);
     return this.flip ? off : -off;
   }
-  halfWidth(x) { if (this.isNylon()) return nylonHalfWidth(this.nylonModel.userData.ex, x); return this.kind === 'bass' ? bassNeckWidth(x) * bassWidthFactor(this.N) / 2 - 0.12 : this.spacingAt(x) * (this.N - 1) / 2 + 0.6; }
+  halfWidth(x) { if (this.isNylon()) return nylonHalfWidth(this.nylonModel.userData.ex, x); if (this.kind === 'superstrat') return ssHalfWidth(x, this.N); return this.kind === 'bass' ? bassNeckWidth(x) * bassWidthFactor(this.N) / 2 - 0.12 : this.spacingAt(x) * (this.N - 1) / 2 + 0.6; }
 
   setFlip(v) { this.flip = !!v; this.setInstrument(this.tuning, this.capo, this.kind); if (this.camPreset === 'front') this.setCamera('front'); }
 
@@ -192,12 +196,18 @@ export class Fretboard3D {
     this.capo = capo || 0;
     this.N = this.tuning.length;
     // baixo de 4 a 6 cordas usa o modelo do contrabaixo; o resto, a guitarra
-    const k = kind === 'bass' && this.N >= 4 && this.N <= 6 ? 'bass' : kind === 'nylon' && this.N === 6 ? 'nylon' : 'guitar';
+    const k = kind === 'bass' && this.N >= 4 && this.N <= 6 ? 'bass' : kind === 'nylon' && this.N === 6 ? 'nylon'
+      : kind === 'superstrat' && this.N >= 6 && this.N <= 8 ? 'superstrat' : 'guitar';
     if (k !== this.kind) { this.kind = k; this._fin = null; this._body = null; }
     if (k === 'nylon' && !this.nylonModel && !this._nylonLoading) {
       this._nylonLoading = true;
       loadNylon().then(m => { this.nylonModel = m; this._nylonLoading = false; if (this.kind === 'nylon') { this.setInstrument(this.tuning, this.capo, 'nylon'); this._applyBody(true); this.setCamera(this.camPreset); } })
         .catch(() => { this._nylonLoading = false; });
+    }
+    if (k === 'superstrat' && !this.ssModel && !this._ssLoading) {
+      this._ssLoading = true;
+      loadSuperstrat().then(m => { this.ssModel = m; this._ssLoading = false; if (this.kind === 'superstrat') { this.setInstrument(this.tuning, this.capo, 'superstrat'); this._applyBody(true); this.setCamera(this.camPreset); } })
+        .catch(() => { this._ssLoading = false; });
     }
     if (k === 'bass' && !this.bassModel && !this._bassLoading) {
       this._bassLoading = true;
@@ -241,7 +251,8 @@ export class Fretboard3D {
   _buildNeck() {
     if (this.kind === 'bass' && this.bassModel) { this._buildBass(); return; }
     if (this.isNylon()) { this._buildNylon(); return; }
-    if (this.kind !== 'bass' && this.model) { this._buildFromModel(); return; }
+    if (this.isSS()) { this._buildSS(); return; }
+    if ((this.kind === 'guitar' || this.kind === 'nylon') && this.model) { this._buildFromModel(); return; }
     const g = this.static;
     const bass = this.flip ? -1 : 1;            // lado das cordas graves (+z quando não invertido)
     const GOLD = new THREE.MeshStandardMaterial({ color: '#d4a943', metalness: 1.0, roughness: 0.22 });
@@ -467,6 +478,26 @@ export class Fretboard3D {
     }
     this.pickPlane = root;
   }
+  /** superstrat (6, 7 ou 8 cordas, 24 casas, Floyd Rose) + trastes, números e nomes do app */
+  _buildSS() {
+    const g = this.static, bass = this.flip ? -1 : 1;
+    const root = buildSuperstrat(this.ssModel, { n: this.N, flip: this.flip, frets: false, strings: false });
+    g.add(root);
+    this._addFrets(g, 0);
+    [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].forEach(n => {
+      const x1 = fretX(n - 1), x2 = fretX(n);
+      const lab = fretNumSprite(String(n), n === 12 || n === 24 ? '#f2a33a' : '#e6e0f0', 2.0);
+      lab.position.set((x1 + x2) / 2, 0.3, bass * (this.halfWidth(x2) + 1.3)); g.add(lab);
+    });
+    for (let st = 1; st <= this.N; st++) {
+      const m = this.tuning[this.N - st];
+      const name = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][m % 12];
+      const lab = textSprite(name, STRING_COLORS[(this.N - st) % STRING_COLORS.length], 1.5);
+      lab.position.set(-2.4, 1.2, this.stringZ(st, 0)); g.add(lab);
+    }
+    ssSetHardware((this.copts && this.copts.hardware) || 'chrome');
+    this.pickPlane = root;
+  }
   /** violão de nylon a partir do modelo 3D (Blend Swap #25412, CC0) + trastes, números e nomes do app.
    *  Violão clássico não tem marcações na escala: só os números ao lado, como nas outras visões */
   _buildNylon() {
@@ -547,7 +578,7 @@ export class Fretboard3D {
       // baixo: níquel; violão: bordões prateados e primas de nylon (sem metal)
       const metal = this.isNylon()
         ? (s <= 3 ? new THREE.MeshStandardMaterial({ color: '#d9dbe2', metalness: 1.0, roughness: 0.3 }) : new THREE.MeshPhysicalMaterial({ color: '#f0eadc', roughness: 0.3, clearcoat: 0.6 }))
-        : new THREE.MeshStandardMaterial({ color: s <= this.N / 2 && this.kind !== 'bass' ? '#c9a86a' : '#d9dbe2', metalness: 1.0, roughness: 0.28 });
+        : new THREE.MeshStandardMaterial({ color: s <= this.N / 2 && this.kind === 'guitar' ? '#c9a86a' : '#d9dbe2', metalness: 1.0, roughness: 0.28 });
       const mesh = new THREE.Mesh(geo, metal);
       const glowGeo = this._tubeGeometry(r * 3.2);
       const glowMat = new THREE.ShaderMaterial({
@@ -904,15 +935,22 @@ export class Fretboard3D {
   }
   /* ---- cor da pintura (cabeça, costas do braço e corpo) seguindo a cor da trilha ---- */
   optionsFor() {
-    return [{ key: 'trackColor', label: 'Instrumento com a cor da trilha', type: 'check', hint: 'A pintura do corpo (na guitarra, também a cabeça e as costas do braço) muda para um tom escuro da cor da trilha. No violão, só o fundo e as laterais ganham o tom; o tampo fica claro. A escala, os trastes e as peças de metal ficam iguais.' }];
+    const hw = this.kind === 'superstrat'
+      ? [{ key: 'hardware', label: 'Ferragens da guitarra', type: 'seg', choices: [['chrome', 'Cromado'], ['black', 'Preto'], ['gold', 'Dourado']], hint: 'Ponte, tarraxas, trava da pestana, parafusos e botões.' }] : [];
+    return [...hw, { key: 'trackColor', label: 'Instrumento com a cor da trilha', type: 'check', hint: 'A pintura do corpo (na guitarra, também a cabeça e as costas do braço) muda para um tom escuro da cor da trilha. No violão, só o fundo e as laterais ganham o tom; o tampo fica claro. Na superstrat, a purpurina ganha a cor da trilha. A escala, os trastes e as peças de metal ficam iguais.' }];
   }
-  setOptions(o) { this.copts = Object.assign({ trackColor: true }, o || {}); this._applyBody(); }
+  setOptions(o) { this.copts = Object.assign({ trackColor: true, hardware: 'chrome' }, o || {}); ssSetHardware(this.copts.hardware); this.dirty = true; this._applyBody(); }
   setBodyColor(hex) { this._bodyHex = hex || null; this._applyBody(); }
   /** tom escuro e envernizado da cor da trilha (combina com o fundo escuro e não briga com as cores das cordas) */
   static darkFinish(hex) {
     // em sRGB (como a cor aparece na tela); a Les Paul original fica em ~0,15 de luminosidade
     const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl, THREE.SRGBColorSpace);
     return new THREE.Color().setHSL(hsl.h, Math.min(0.85, hsl.s), hsl.s < 0.08 ? 0.14 : 0.19, THREE.SRGBColorSpace);
+  }
+  /** cor da trilha num tom médio, que a purpurina e o degradê valorizam */
+  static sparkleTone(hex) {
+    const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl, THREE.SRGBColorSpace);
+    return '#' + new THREE.Color().setHSL(hsl.h, hsl.s < 0.08 ? hsl.s : Math.max(0.55, hsl.s), hsl.s < 0.08 ? Math.min(0.75, Math.max(0.08, hsl.l)) : Math.min(0.52, Math.max(0.36, hsl.l)), THREE.SRGBColorSpace).getHexString(THREE.SRGBColorSpace);
   }
   _finishMat() {
     const md = this.curModel();
@@ -923,8 +961,12 @@ export class Fretboard3D {
     return this._fin || null;
   }
   _applyBody(instant) {
-    const m = this._finishMat(); if (!m) return;
     const on = !this.copts || this.copts.trackColor !== false;
+    if (this.isSS()) {        // superstrat: purpurina com degradê, roxo por padrão ou na cor da trilha
+      ssSetFinish(on && this._bodyHex ? Fretboard3D.sparkleTone(this._bodyHex) : '#7a2fc0', true);
+      this._body = null; this.dirty = true; return;
+    }
+    const m = this._finishMat(); if (!m) return;
     const to = this.isNylon()
       ? (on && this._bodyHex ? nylonTint(this._bodyHex) : new THREE.Color('#ffffff'))     // violão: madeira natural, ou tingida
       : on && this._bodyHex ? Fretboard3D.darkFinish(this._bodyHex) : new THREE.Color(this.kind === 'bass' ? BASS_FINISH : LP_COLORS.Finish[0]);
