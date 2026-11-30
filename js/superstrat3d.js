@@ -5,7 +5,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
-const SS_URL = new URL('../models/superstrat.glb', import.meta.url).href;
+const SS_URL = new URL('../models/superstrat.dat', import.meta.url).href;
+/* o arquivo da guitarra fica embaralhado (licença: o modelo não pode ser extraído facilmente); o app desembaralha na hora */
+function unscramble(buf) {
+  const b = new Uint8Array(buf); let k = 0x5a17c3e9 >>> 0;
+  for (let i = 0; i < b.length; i++) { k = (k * 1664525 + 1013904223) >>> 0; b[i] ^= k >>> 24; }
+  return b.buffer;
+}
 export const SS_FRETS = 24;
 export const SS_YBASE = 0.55;
 const L = 100;
@@ -88,8 +94,8 @@ export function loadSuperstrat() {
       ? new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = window.TABSTUDIO_SS_SRC; sc.onload = res; sc.onerror = () => rej(new Error('não foi possível baixar a guitarra 3D')); document.head.appendChild(sc); })
       : Promise.resolve();
     PROMISE = embedded.then(() => window.TABSTUDIO_SS_B64
-      ? loader.parseAsync(Uint8Array.from(atob(window.TABSTUDIO_SS_B64), c => c.charCodeAt(0)).buffer, '')
-      : loader.loadAsync(SS_URL)).then(gltf => {
+      ? loader.parseAsync(unscramble(Uint8Array.from(atob(window.TABSTUDIO_SS_B64), c => c.charCodeAt(0)).buffer), '')
+      : fetch(SS_URL).then(r => { if (!r.ok) throw new Error('guitarra 3D não encontrada'); return r.arrayBuffer(); }).then(b => loader.parseAsync(unscramble(b), ''))).then(gltf => {
       const scene = gltf.scene; let ex = scene.userData.tabstudio;
       if (!ex && gltf.parser && gltf.parser.json.scenes) ex = (gltf.parser.json.scenes[0].extras || {}).tabstudio;
       scene.userData.ex = typeof ex === 'string' ? JSON.parse(ex) : ex;
