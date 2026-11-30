@@ -1,5 +1,6 @@
 /* Tab Studio — teclado 3D (three.js): tecla afunda e acende, com a cor da mão. */
 import * as THREE from 'three';
+import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
@@ -25,7 +26,7 @@ export class Keyboard3D {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5)); r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.25;
-    const sc = this.scene = new THREE.Scene(); sc.background = new THREE.Color('#0d0c12');
+    const sc = this.scene = new THREE.Scene(); this.stage = new Stage3D(sc, { light: (opts || {}).light });
     // reflexos para metais (ponte, knobs, captadores) brilharem
     try { const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.55; pm.dispose(); } catch (e) { /* sem reflexos */ }
     this.camera = new THREE.PerspectiveCamera(32, 2, 0.5, 800);
@@ -191,7 +192,7 @@ export class Keyboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now);
+    const anim = this._update(now) | this.stage.step(now);
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);

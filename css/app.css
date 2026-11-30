@@ -657,6 +657,10 @@ body.inst-fs.fs-ui .fs-toggle { background: var(--brand); }
 /* com os controles à mostra, a trilha fica junto da barra de cima */
 body.inst-fs.fs-ui .fs-top { opacity: 1; top: auto; bottom: calc(var(--fs-strip-h, 0px) + 78px); left: auto; right: 12px; }
 body.inst-fs.fs-ui .fs-song { display: none; }
+/* tema claro: o fundo do 3D é claro — nome da música e da trilha em escuro */
+:root[data-theme=light] .fs-song { color: #2a1d40; text-shadow: 0 1px 6px rgba(255,255,255,.9); }
+:root[data-theme=light] .fs-song span { color: #5b4a73; }
+:root[data-theme=light] .fs-trk span { color: #2a1d40; text-shadow: 0 1px 6px rgba(255,255,255,.9); }
 /* controles do player (sobre a faixa) */
 body.inst-fs .fs-ctl { display: flex; align-items: center; gap: 12px; position: absolute; left: 10px; right: 10px; bottom: calc(var(--fs-strip-h, 0px) + 10px); z-index: 7; padding: 8px 12px; border-radius: 18px; background: rgba(20,14,30,.9); backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,.45); transition: opacity .2s, transform .2s; }
 body.inst-fs:not(.fs-ui) .fs-ctl { opacity: 0; pointer-events: none; transform: translateY(10px); }
@@ -808,6 +812,7 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
 .vo-row .seg { align-self: flex-start; flex-wrap: wrap; }
 .vo-row .sw.vo-sw { margin-left: 0; justify-content: space-between; width: 100%; font-size: 14px; font-weight: 500; color: var(--tx); flex-direction: row; }
 .vo-hint { font-size: 11.5px; color: var(--tx2); line-height: 1.35; }
+.vo-title { font-size: 11.5px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; color: var(--brand2, var(--brand)); padding-top: 8px; border-top: 1px solid var(--line, rgba(127,127,127,.25)); margin-top: 2px; }
 /* celular estreito com a engrenagem: botões e listas um pouco mais justos, para os nomes caberem numa linha */
 @media (max-width: 420px) {
   .p3d-bar:has(#btnVizOpts:not([hidden])) { gap: 4px; padding-left: 6px; padding-right: 6px; }

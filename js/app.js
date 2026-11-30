@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.19.1';
+  const APP_VERSION = '2.20.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -13,6 +13,8 @@
   /* ---------------- preferências ---------------- */
   const PREF_KEY = 'tabstudio.prefs';
   const prefs = Object.assign({ stave: 'ScoreTab', layout: 'Page', zoom: 100, follow: true, flip: false, tbarCollapsed: window.innerWidth < 700 }, readPrefs());
+  // cenário 3D (vale para todos os instrumentos): luz de fundo por compasso e por nota; instrumentos de corda se mexem
+  prefs.fx3d = Object.assign({ bar: true, note: true, move: true }, prefs.fx3d);
   /* notação: 4 opções; "Tablatura + ritmo" = tablatura com as hastes do ritmo */
   const STAVES = { ScoreTab: ['ScoreTab', 'Automatic'], TabRhythm: ['Tab', 'ShowWithBars'], Tab: ['Tab', 'Hidden'], Score: ['Score', 'Automatic'] };
   function staveOf(v) { return STAVES[v] || v === 'Auto' ? v : ({ Default: 'ScoreTab', TabMixed: 'TabRhythm' }[v] || 'ScoreTab'); }
@@ -64,6 +66,7 @@
 
   /* ---------------- estado ---------------- */
   const S = {
+    fxBar: -1, fxPrev: new Set(),   // luzes de fundo do 3D: último compasso e notas que já acenderam
     score: null, fileName: '', tracks: [0], viewTracksBeforeEdit: null,
     edit: false, cur: { track: 0, staff: 0, bar: 0, voice: 0, beat: 0, string: 6 },
     undo: [], redo: [], dirty: false, clip: null, saveHandle: null,
@@ -325,6 +328,7 @@
     $('btnTheme').innerHTML = icon(light ? 'sun' : 'moon');
     $('btnTheme').title = light ? 'Mudar para o modo escuro' : 'Mudar para o modo claro';
     try { tbar.draw(); tbar.drawStrip(); } catch (e) { /* barra ainda não criada */ }
+    try { Object.values(S.viz).forEach(i => { if (i.stage) { i.stage.setTheme(light); i.dirty = true; } }); } catch (e) { /* 3D ainda não criado */ }
   }
   function toast(msg, kind, ms) {
     const t = $('toast'); t.textContent = msg; t.className = 'show ' + (kind || '');
@@ -781,6 +785,7 @@
     if (S.playing) { Promise.resolve(Wake.request()).then(m => { $('plStatus').textContent = 'Tocando' + (m !== 'off' ? ' · tela sempre ligada' : ''); }); }
     else { Wake.release(); $('plStatus').textContent = S.playerReady ? 'Pausado' : $('plStatus').textContent; }
     if (S.fb) { syncVizClock(); if (!S.playing) { S.fb.stopAll(); show3dIdle(); } }
+    S.fxBar = -1; Object.values(S.viz || {}).forEach(i => { if (i.stage) { i.stage.setPlaying(S.playing); i.dirty = true; } });
   });
   // fim da música: garante que a tela volta a apagar sozinha
   api.playerFinished.on(() => { setTimeout(() => { if (!S.playing) Wake.release(); }, 100); if (Rep) Rep.onFinished(); });
@@ -800,7 +805,13 @@
   api.midiLoaded.on(() => { applyMix(); waitMidi = false; runWaiters(); scheduleIdle(); Object.values(S.viz).forEach(i => { if (i.invalidateTimeline) i.invalidateTimeline(); }); });
   api.postRenderFinished.on(() => { waitRender = false; runWaiters(); });
   function afterMidi(fn) { midiWaiters.push(fn); runWaiters(); }
-  api.playedBeatChanged.on(beat => { if (beat && beat.voice) tbar.setPos(beat.voice.bar.index, S.playing); });
+  api.playedBeatChanged.on(beat => {
+    if (!beat || !beat.voice) return;
+    tbar.setPos(beat.voice.bar.index, S.playing);
+    // luz de fundo do 3D: compasso novo
+    const bi = beat.voice.bar.index;
+    if (S.playing && bi !== S.fxBar) { S.fxBar = bi; if (S.fb && S.fb.stage) S.fb.stage.bar(); }
+  });
   api.playbackRangeChanged.on(e => {
     const rb = rangeBars(e.playbackRange); tbar.setRange(rb);
     if (rb && !$('loopPanel').hidden) { $('lpStart').value = rb[0] + 1; $('lpEnd').value = rb[1] + 1; }
@@ -847,6 +858,10 @@
   api.activeBeatsChanged.on(e => {
     if (!S.fb || !S.playing || S.threeTrack < 0) return;
     const beats = e.activeBeats.filter(b => b.voice.bar.staff.track.index === S.threeTrack);
+    // luz de fundo: nota nova do instrumento (não conta nota ligada)
+    const ids = new Set(beats.map(b => b.id));
+    if (S.fb.stage && beats.some(b => !S.fxPrev.has(b.id) && b.notes.some(n => !n.isTieDestination && !n.isDead))) S.fb.stage.note();
+    S.fxPrev = ids;
     if (!beats.length) return;
     let dur = 0; const notes = [], up = [];
     const look = S.vizMode && S.vizMode.startsWith('keys') ? 3500 : S.vizMode && S.vizMode.startsWith('drum') ? 2600 : 2500;
@@ -1919,8 +1934,9 @@
     if (!S.vizLoading[mode]) {
       const M = VIZ_MODS[mode];
       S.vizLoading[mode] = import(M.file).then(mod => {
-        const inst = new mod[M.cls]($(M.canvas), { onPick: on3dPick, flip: prefs.flip });
+        const inst = new mod[M.cls]($(M.canvas), { onPick: on3dPick, flip: prefs.flip, light: prefs.theme === 'light' });
         S.viz[mode] = inst;
+        apply3dFx(inst);
         if (mode === 'neck3d') window.__fb = inst;
         return inst;
       }).catch(e => { S.vizLoading[mode] = null; throw e; });
@@ -1986,10 +2002,9 @@
     fillSelect($('selVizView'), viewItems, view);
     // braço 2D: as casas vão nos botões (7 · 10 · 12 · 15 · Todo); braço 2D e 3D: "Inverter cordas" é um interruptor
     $('selVizView').hidden = mode === 'neck2d';
-    $('p3dOpts').hidden = !mode.startsWith('neck');
+    $('p3dOpts').hidden = mode !== 'neck2d';        // só as casas do braço 2D; "Inverter cordas" foi para a engrenagem
     $('segFrets').hidden = $('segFretsLbl').hidden = mode !== 'neck2d';
     for (const b of $('segFrets').children) b.classList.toggle('on', b.dataset.v === view);
-    $('chkFlip').checked = !!prefs.flip;
     for (const o of $('selVizKind').options) o.dataset.icon = { neck: 'guitar', keys: 'keys', drum: 'drum' }[o.value] || '';
     $('selVizKind').value = $('selVizKind').value;
     Object.entries(VIZ_MODS).forEach(([k, X]) => { $(X.canvas).hidden = k !== mode; if (k !== mode && S.viz[k]) S.viz[k].setVisible(false); });
@@ -2017,18 +2032,47 @@
     show3dIdle();
   }
   /* ---- ajustes próprios da visão (engrenagem): só aparece quando a visão tem algum ---- */
-  function vizOptsSchema() { const i = S.vizMode && S.viz[S.vizMode]; return i && i.optionsFor ? i.optionsFor(i._view) : []; }
+  function vizOptsSchema() { const i = S.vizMode && S.viz[S.vizMode]; return (i && i.optionsFor ? i.optionsFor(i._view) : []).concat(globalOpts(S.vizMode)); }
+  /* cenário 3D: opções globais (valem para todos os instrumentos) */
+  function apply3dFx(inst) {
+    if (inst.stage) { inst.stage.setFx({ bar: !!prefs.fx3d.bar, note: !!prefs.fx3d.note }); inst.stage.setPlaying(S.playing); }
+    if (inst.setMove) inst.setMove(!!prefs.fx3d.move);
+    inst.dirty = true;
+  }
+  const GLOBAL_OPTS = { flip: 1, fxBar: 1, fxNote: 1, fxMove: 1 };
+  function globalOpts(mode) {
+    const out = [];
+    if (mode && mode.startsWith('neck')) out.push({ key: 'flip', label: 'Inverter cordas', hint: 'Agudas embaixo ou em cima (também para quem toca com a mão esquerda).' });
+    if (mode && mode.endsWith('3d')) {
+      out.push({ type: 'title', label: 'Cenário (vale para todos os instrumentos)' });
+      out.push({ key: 'fxBar', label: 'Luz de fundo a cada compasso', hint: 'Com a música tocando, o fundo acende; na virada do compasso apaga e acende de novo.' });
+      out.push({ key: 'fxNote', label: 'Luz de fundo a cada nota', hint: 'Cada nota do instrumento dá um pulso de luz um pouco mais forte.' });
+      if (mode === 'neck3d') out.push({ key: 'fxMove', label: 'Mover o instrumento', hint: 'Enquanto toca, a guitarra, o baixo ou o violão se inclina devagar para mostrar a região das notas.' });
+    }
+    return out;
+  }
+  function globalOptVal(k) { return k === 'flip' ? !!prefs.flip : !!prefs.fx3d[{ fxBar: 'bar', fxNote: 'note', fxMove: 'move' }[k]]; }
+  function setGlobalOpt(k, v) {
+    if (k === 'flip') {
+      prefs.flip = !!v; savePrefs();
+      for (const i of Object.values(S.viz)) { if (i.setFlip) i.setFlip(prefs.flip); i._tsKey = null; }
+      sync3d(); return;
+    }
+    prefs.fx3d[{ fxBar: 'bar', fxNote: 'note', fxMove: 'move' }[k]] = !!v; savePrefs();
+    Object.values(S.viz).forEach(apply3dFx);
+  }
   function syncVizOptsBtn() {
     const has = vizOptsSchema().length > 0;
     if ($('btnVizOpts').hidden === has) { $('btnVizOpts').hidden = !has; if ($('selVizPrev')._compact) $('selVizPrev')._compact(); }
     if (!has) $('vizOptsPop').hidden = true;
   }
-  function vizOptVal(k) { const sch = vizOptsSchema(); const i = S.viz[S.vizMode]; const o = Object.assign({}, i && i.copts, (prefs.vizOpts || {})[S.vizMode]); return o[k]; }
+  function vizOptVal(k) { if (GLOBAL_OPTS[k]) return globalOptVal(k); const i = S.viz[S.vizMode]; const o = Object.assign({}, i && i.copts, (prefs.vizOpts || {})[S.vizMode]); return o[k]; }
   function fillVizOpts() {
     const box = $('vizOptsBody'); box.innerHTML = '';
     for (const f of vizOptsSchema()) {
       const v = vizOptVal(f.key);
       const row = document.createElement('div'); row.className = 'vo-row';
+      if (f.type === 'title') { row.className = 'vo-title'; row.textContent = f.label; box.appendChild(row); continue; }
       if (f.type === 'seg') {
         row.innerHTML = '<span class="vo-lbl"></span><div class="seg" role="group"></div>' + (f.hint ? '<small class="vo-hint"></small>' : '');
         row.querySelector('.vo-lbl').textContent = f.label; if (f.hint) row.querySelector('.vo-hint').textContent = f.hint;
@@ -2043,6 +2087,7 @@
     }
   }
   function setVizOpt(k, v) {
+    if (GLOBAL_OPTS[k]) { setGlobalOpt(k, v); return; }
     const mode = S.vizMode; if (!mode) return;
     prefs.vizOpts = prefs.vizOpts || {}; prefs.vizOpts[mode] = Object.assign({}, prefs.vizOpts[mode], { [k]: v }); savePrefs();
     const i = S.viz[mode]; if (i && i.setOptions) i.setOptions(prefs.vizOpts[mode]);
@@ -2112,11 +2157,6 @@
     const b = e.target.closest('button[data-v]'); if (!b || S.vizMode !== 'neck2d') return;
     $('selVizView').value = b.dataset.v; $('selVizView').onchange();
     for (const x of $('segFrets').children) x.classList.toggle('on', x === b);
-  };
-  $('chkFlip').onchange = () => {
-    prefs.flip = $('chkFlip').checked; savePrefs();
-    for (const i of Object.values(S.viz)) { if (i.setFlip) i.setFlip(prefs.flip); i._tsKey = null; }
-    sync3d();
   };
   $('selVizView').onchange = () => {
     const v = $('selVizView').value, mode = S.vizMode; if (!mode) return;

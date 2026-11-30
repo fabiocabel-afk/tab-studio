@@ -4,6 +4,7 @@
  * A peça tocada acende na cor de quem bate (mãos = laranja, pés = verde),
  * a pele recebe a "baqueta" e os pratos balançam. */
 import * as THREE from 'three';
+import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
@@ -54,7 +55,7 @@ export class Drums3D {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5)); r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.2;
-    const sc = this.scene = new THREE.Scene(); sc.background = new THREE.Color('#0d0c12');
+    const sc = this.scene = new THREE.Scene(); this.stage = new Stage3D(sc, { light: (opts || {}).light });
     try { const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.6; pm.dispose(); } catch (e) { /* sem reflexos */ }
     this.camera = new THREE.PerspectiveCamera(38, 2, 0.05, 50);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -512,7 +513,7 @@ export class Drums3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now);
+    const anim = this._update(now) | this.stage.step(now);
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);

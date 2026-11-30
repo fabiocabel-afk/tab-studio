@@ -8,6 +8,7 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_FRETS } from './bass3d.js';
 import { loadNylon, buildNylon, nylonString, nylonHalfWidth, nylonTint, NYLON_FRETS } from './nylon3d.js';
+import { Stage3D } from './stage3d.js';
 import { loadSuperstrat, buildSuperstrat, ssSpacing, ssHalfWidth, ssSetFinish, ssSetHardware, SS_FRETS } from './superstrat3d.js';
 
 /* Les Paul 3D: modelo "Generic Les Paul Guitar" de simonrepp (Blend Swap, licença CC0),
@@ -120,10 +121,10 @@ export class Fretboard3D {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
 
     const sc = this.scene = new THREE.Scene();
-    sc.background = new THREE.Color('#0d0c12');
+    this.stage = new Stage3D(sc, { light: this.opts.light });      // fundo (claro/escuro) e luzes de fundo
     // reflexos para metais (ponte, knobs, captadores) brilharem
     try { const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.55; pm.dispose(); } catch (e) { /* sem reflexos */ }
-    sc.fog = new THREE.Fog('#0d0c12', 140, 260);
+    sc.fog = new THREE.Fog(this.stage.color, 140, 260);
 
     this.camera = new THREE.PerspectiveCamera(32, 2, 0.5, 600);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -140,8 +141,11 @@ export class Fretboard3D {
 
     // "rig": gira a guitarra inteira na visão de frente (espectador); nas outras visões fica parado
     this.rig = new THREE.Group(); sc.add(this.rig);
-    this.static = new THREE.Group(); this.rig.add(this.static);
-    this.dyn = new THREE.Group(); this.rig.add(this.dyn);
+    // "sway": inclinação suave para mostrar a região do braço onde as notas estão (opção "Mover o instrumento")
+    this.sway = new THREE.Group(); this.rig.add(this.sway);
+    this.static = new THREE.Group(); this.sway.add(this.static);
+    this.dyn = new THREE.Group(); this.sway.add(this.dyn);
+    this.move = true; this._sw = new THREE.Vector3(); this._swGoal = new THREE.Vector3(); this._swX = null; this._swT = 0;
 
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
@@ -217,7 +221,9 @@ export class Fretboard3D {
     this._clearGroup(this.static); this._clearGroup(this.dyn);
     this.strings = [];
     // monta sempre na posição normal (as peças fixas são juntadas pelas coordenadas do mundo)
-    const rq = this.rig.quaternion.clone(); this.rig.quaternion.identity(); this.rig.updateMatrixWorld(true);
+    const rq = this.rig.quaternion.clone(); this.rig.quaternion.identity();
+    const sq = this.sway.quaternion.clone(), sp = this.sway.position.clone(); this.sway.quaternion.identity(); this.sway.position.set(0, 0, 0);
+    this.rig.updateMatrixWorld(true);
     this._buildNeck();
     this._addCapo();
     this._mergeStatic();
@@ -225,7 +231,7 @@ export class Fretboard3D {
     this.hover = this._makeMarker('#ffffff', 0.35); this.hover.visible = false; this.dyn.add(this.hover);
     this.pv = [];
     this.cursorLine = null;
-    this.rig.quaternion.copy(rq); this.rig.updateMatrixWorld(true);
+    this.rig.quaternion.copy(rq); this.sway.quaternion.copy(sq); this.sway.position.copy(sp); this.rig.updateMatrixWorld(true);
     if (this._lk && this._lk !== 1) this._labelScale(this._lk);
     this.dirty = true;
   }
@@ -682,7 +688,34 @@ export class Fretboard3D {
       if (st && st.active && !hit.has(s)) { st.active = false; st.release = now; }
     }
     this.setPreview(preview);
+    // região das notas, para o instrumento se inclinar mostrando-a
+    let sx = 0, sc2 = 0;
+    for (const n of notes) { if (!this.strings[n.string]) continue; sx += n.fret > 0 ? fretX(n.fret) - (fretX(n.fret) - fretX(n.fret - 1)) * 0.3 : 2; sc2++; }
+    if (sc2) { const x = sx / sc2; this._swX = this._swX == null ? x : this._swX + (x - this._swX) * 0.35; this._swT = now; }
     this.dirty = true;
+  }
+  /** liga/desliga o movimento do instrumento */
+  setMove(on) { this.move = !!on; this.dirty = true; }
+  /** inclinação lenta (até 5°) que traz a região das notas para perto de quem olha; parado, volta ao normal */
+  _swayStep(now) {
+    const dt = Math.min(100, now - (this._swLast || now)); this._swLast = now;
+    const PIV = 50, g = this._swGoal.set(0, 0, 0);
+    if (this.move && this._swX != null && now - this._swT < 2500) {
+      const r = this._swX - PIV;
+      const d = this.rig.worldToLocal(this.camera.position.clone()).sub(new THREE.Vector3(PIV, 0, 0)).normalize();
+      const ax = new THREE.Vector3(0, -r * d.z, r * d.y);
+      if (ax.lengthSq() > 1e-6) g.copy(ax.normalize().multiplyScalar(THREE.MathUtils.degToRad(5) * Math.min(1, Math.abs(r) / 45)));
+    }
+    const k = 1 - Math.exp(-dt / 1100);
+    const before = this._sw.clone();
+    this._sw.lerp(g, k);
+    if (this._sw.distanceToSquared(before) < 1e-10 && this._sw.distanceToSquared(g) < 1e-8) return false;
+    const ang = this._sw.length(), q = new THREE.Quaternion();
+    if (ang > 1e-6) q.setFromAxisAngle(this._sw.clone().divideScalar(ang), ang);
+    const piv = new THREE.Vector3(PIV, 0, 0);
+    this.sway.quaternion.copy(q); this.sway.position.copy(piv).sub(piv.clone().applyQuaternion(q));
+    this.sway.updateMatrixWorld(true);
+    return true;
   }
   stopAll() {
     this.setPreview([]);
@@ -906,7 +939,7 @@ export class Fretboard3D {
   _pick() {
     this.raycaster.setFromCamera(this.pointer, this.camera);
     // raio no espaço da guitarra (na visão de frente ela está girada)
-    this.raycaster.ray.applyMatrix4(this.rig.matrixWorld.clone().invert());
+    this.raycaster.ray.applyMatrix4(this.sway.matrixWorld.clone().invert());
     // interseção com o plano da escala (y = 0.55, altura das cordas)
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.yBase);
     const pt = new THREE.Vector3();
@@ -985,7 +1018,7 @@ export class Fretboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const animating = this._update(now) | this._bodyStep(now);
+    const animating = this._update(now) | this._bodyStep(now) | this.stage.step(now) | this._swayStep(now);
     this._follow();
     this.controls.update();
     if (this.dirty || (animating && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
