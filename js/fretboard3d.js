@@ -658,18 +658,38 @@ export class Fretboard3D {
       if (st.active && st.fret === n.fret) continue;
       items.push(n);
     }
-    while (this.pv.length < items.length) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.075, 8, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95 }));
-      ring.rotation.x = Math.PI / 2; this.dyn.add(ring); this.pv.push(ring);
-    }
+    const style = this.pvStyle || 'fill';      // escolhido: disco translúcido na cor da corda, no meio da casa
+    if (this._pvBuilt !== style) { this.pv.forEach(o => this.dyn.remove(o)); this.pv = []; this._pvBuilt = style; }
+    while (this.pv.length < items.length) { const o = this._pvMarker(style); this.dyn.add(o); this.pv.push(o); }
     this.pv.forEach((ring, i) => {
       const n = items[i]; ring.visible = !!n; if (!n) return;
-      const x = n.fret > 0 ? fretX(n.fret) - (fretX(n.fret) - fretX(n.fret - 1)) * 0.3 : -1.0;
+      // atual: perto do traste; os outros estilos: no meio da casa
+      const back = style === 'ring' ? 0.3 : 0.5;
+      const x = n.fret > 0 ? fretX(n.fret) - (fretX(n.fret) - fretX(n.fret - 1)) * back : -1.0;
       ring.position.set(x, this.stringY(n.string, x) + 0.2, this.stringZ(n.string, x));
-      ring.material.color.set(this.strings[n.string].color);
+      ring.traverse(o => { if (o.material && !o.userData.keepColor) o.material.color.set(this.strings[n.string].color); });
       ring.userData.n = n;
     });
     this.dirty = true;
+  }
+  /** marcação da prévia (próximas notas). Estilos: ring (atual), big (maior, no meio da casa), thick (borda grossa),
+   *  fill (preenchida, translúcida, com borda fina) */
+  _pvMarker(style) {
+    const basic = (op) => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: op, depthWrite: false });
+    const g = new THREE.Group();
+    const torus = (r, t, op) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 10, 40), basic(op)); m.rotation.x = Math.PI / 2; g.add(m); };
+    if (style === 'ring') torus(0.4, 0.075, 0.95);
+    else if (style === 'big') torus(0.58, 0.09, 0.95);
+    else if (style === 'thick') torus(0.56, 0.17, 0.95);
+    else if (style === 'fill') {
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.6, 40), basic(0.5)); d.rotation.x = -Math.PI / 2; g.add(d);
+      torus(0.6, 0.07, 0.95);
+    } else if (style === 'solid') {
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.6, 40), basic(0.85)); d.rotation.x = -Math.PI / 2; g.add(d);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 10, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
+      rim.rotation.x = Math.PI / 2; rim.userData.keepColor = true; g.add(rim);
+    }
+    return g;
   }
   play(notes, durMs, upcoming, preview) {
     const now = performance.now();
