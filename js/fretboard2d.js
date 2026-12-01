@@ -2,8 +2,7 @@
  * Ocupa toda a altura do painel e mostra só 7 ou 10 casas por vez;
  * a janela anda sozinha, antecipando as próximas notas. */
 const L = 100;
-const MAXF = 22;
-const MARKS = [3, 5, 7, 9, 12, 15, 17, 19, 21];
+const MARKS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
 const STRING_COLORS = ['#b066ff', '#2fd36b', '#ff9a2e', '#3aa0ff', '#ffd23a', '#ff3b4f', '#26d9d9', '#ff66c4'];
 const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const fretX = n => L * (1 - Math.pow(2, -Math.max(0, n) / 12));
@@ -26,19 +25,26 @@ export class Fretboard2D {
     this._loop = this._loop.bind(this); this._last = performance.now();
     requestAnimationFrame(this._loop);
   }
-  span() { const m = /^focus(\d+)$/.exec(this.view); return m ? +m[1] : MAXF; }
+  /** casas do instrumento mostrado no 3D: superstrat e baixo 24, violão de nylon 19, Les Paul 22 */
+  get maxf() { return this.kind === 'superstrat' || this.kind === 'bass' ? 24 : this.kind === 'nylon' ? 19 : 22; }
+  get marks() { return MARKS.filter(m => m <= this.maxf); }
+  span() { const m = /^focus(\d+)$/.exec(this.view); return m ? Math.min(+m[1], this.maxf) : this.maxf; }
   setView(v) {
     this.view = ['focus7', 'focus10', 'focus12', 'focus15', 'full'].includes(v) ? v : 'focus7';
     if (this.view === 'full') { this.goal = 0; this.w = 0; }
-    else this.goal = Math.min(this.goal, MAXF - this.span());
+    else this.goal = Math.min(this.goal, this.maxf - this.span());
     this.dirty = true;
   }
   setCamera(v) { this.setView(v); }
   setFlip(v) { this.flip = !!v; this.dirty = true; }
-  setInstrument(tuning, capo) {
+  setInstrument(tuning, capo, kind) {
     this.tuning = (tuning && tuning.length) ? tuning.slice() : [64, 59, 55, 50, 45, 40];
     this.capo = capo || 0;
     this.N = this.tuning.length;
+    // mesmo instrumento do 3D: muda as marcações da escala e o número de casas
+    this.kind = kind === 'bass' && this.N >= 4 && this.N <= 6 ? 'bass' : kind === 'nylon' && this.N === 6 ? 'nylon'
+      : kind === 'superstrat' && this.N >= 6 && this.N <= 8 ? 'superstrat' : 'guitar';
+    this.goal = Math.max(0, Math.min(this.goal || 0, this.maxf - this.span())); this.w = Math.min(this.w || 0, this.goal);
     this.strings = [];
     for (let s = 1; s <= this.N; s++) this.strings[s] = { s, active: false, static: false, note: null, fret: 0, t0: 0, dur: 1, level: 0, release: 0, color: STRING_COLORS[(this.N - s) % STRING_COLORS.length] };
     this.dirty = true;
@@ -97,7 +103,7 @@ export class Fretboard2D {
     for (const f of nxt) { const l2 = Math.min(lo, f), h2 = Math.max(hi, f); if (h2 - l2 <= S - 1) { lo = l2; hi = h2; } else break; }
     let w = lo - 1;
     if (hi - lo < S - 2) w = lo - 2;            // um respiro à esquerda
-    w = Math.max(0, Math.min(MAXF - S, w));
+    w = Math.max(0, Math.min(this.maxf - S, w));
     if (hi > w + S) w = Math.max(0, hi - S);
     this.goal = w;
   }
@@ -159,15 +165,26 @@ export class Fretboard2D {
     g.drawImage(this._grain, x0, G.top, W - x0 + 2, G.bot - G.top);
     const sh = g.createLinearGradient(0, G.top, 0, G.bot); sh.addColorStop(0, 'rgba(0,0,0,.35)'); sh.addColorStop(0.15, 'rgba(0,0,0,0)'); sh.addColorStop(0.85, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
     g.fillStyle = sh; g.fillRect(x0, G.top, W - x0, G.bot - G.top);
-    // marcações trapezoidais
-    g.fillStyle = 'rgba(190,178,150,.32)';
-    for (const m of MARKS) {
+    // marcações da escala, iguais às do instrumento 3D: Les Paul em trapézio, superstrat e baixo em bolinhas
+    // (duas na 12 e na 24); o violão de nylon não tem marcação na escala
+    const dots = this.kind === 'superstrat' || this.kind === 'bass';
+    if (this.kind !== 'nylon') for (const m of this.marks) {
       const a = this._px(fretX(m - 1), G), b = this._px(fretX(m), G); if (b < x0 || a > W) continue;
-      const xm = (a + b) / 2, half = (b - a) * 0.24, h = G.bot - G.top, cy = (G.top + G.bot) / 2;
-      g.beginPath(); g.moveTo(xm - half, cy - h * 0.31); g.lineTo(xm + half, cy - h * 0.4); g.lineTo(xm + half, cy + h * 0.4); g.lineTo(xm - half, cy + h * 0.31); g.closePath(); g.fill();
+      const xm = (a + b) / 2, h = G.bot - G.top, cy = (G.top + G.bot) / 2;
+      if (dots) {
+        const r = Math.max(3, Math.min(h * 0.07, (b - a) * 0.2));
+        const dg = g.createRadialGradient(xm - r * 0.3, cy - r * 0.3, r * 0.1, xm, cy, r);
+        dg.addColorStop(0, 'rgba(250,247,240,.75)'); dg.addColorStop(1, 'rgba(205,200,190,.5)');
+        g.fillStyle = dg;
+        for (const dy of (m === 12 || m === 24 ? [-h * 0.24, h * 0.24] : [0])) { g.beginPath(); g.arc(xm, cy + dy, r, 0, Math.PI * 2); g.fill(); }
+      } else {
+        const half = (b - a) * 0.24;
+        g.fillStyle = 'rgba(190,178,150,.32)';
+        g.beginPath(); g.moveTo(xm - half, cy - h * 0.31); g.lineTo(xm + half, cy - h * 0.4); g.lineTo(xm + half, cy + h * 0.4); g.lineTo(xm - half, cy + h * 0.31); g.closePath(); g.fill();
+      }
     }
     // trastes
-    for (let n = 1; n <= MAXF; n++) {
+    for (let n = 1; n <= this.maxf; n++) {
       const x = this._px(fretX(n), G); if (x < x0 - 4 || x > W + 4) continue;
       const fg = g.createLinearGradient(x - 2.5, 0, x + 2.5, 0); fg.addColorStop(0, '#7d7d86'); fg.addColorStop(0.5, '#f1f1f6'); fg.addColorStop(1, '#6e6e77');
       g.fillStyle = fg; g.fillRect(x - 2.5, G.top, 5, G.bot - G.top);
@@ -187,7 +204,7 @@ export class Fretboard2D {
     if (nutX >= G.pad - 2) { g.fillStyle = '#e8dcc0'; g.fillRect(nutX - 6, G.top - 2, 7, G.bot - G.top + 4); }
     // números só nas casas marcadas
     g.font = 'bold 13px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const m of MARKS) { const a = this._px(fretX(m - 1), G), b = this._px(fretX(m), G); const xm = (a + b) / 2; if (xm < G.pad || xm > W - 4) continue; g.fillStyle = m === 12 ? '#f2a33a' : '#cfc8dc'; g.fillText(String(m), xm, G.bot + 11); }
+    for (const m of this.marks) { const a = this._px(fretX(m - 1), G), b = this._px(fretX(m), G); const xm = (a + b) / 2; if (xm < G.pad || xm > W - 4) continue; g.fillStyle = m === 12 || m === 24 ? '#f2a33a' : '#cfc8dc'; g.fillText(String(m), xm, G.bot + 11); }
     // nome do capotraste escrito em pé dentro da barra
     if (this.capo > 0) { const xa = this._px(fretX(this.capo - 1), G), xb = this._px(fretX(this.capo), G), cx = xb - (xb - xa) * 0.28; if (cx > G.pad && cx < W) { g.save(); g.translate(cx, (G.top + G.bot) / 2); g.rotate(-Math.PI / 2); g.fillStyle = '#FF9901'; g.font = 'bold 11px system-ui, sans-serif'; g.fillText('CAPO ' + this.capo, 0, 1); g.restore(); } }
     // cordas
@@ -258,10 +275,10 @@ export class Fretboard2D {
     }
     // minimapa do braço inteiro com a janela
     const mx0 = G.pad, mx1 = W - 8, my = 6, mw = mx1 - mx0;
-    const mpx = x => mx0 + x / fretX(MAXF + 0.6) * mw;
+    const mpx = x => mx0 + x / fretX(this.maxf + 0.6) * mw;
     g.fillStyle = '#2a2634'; g.fillRect(mx0, my, mw, 6);
     g.fillStyle = 'rgba(242,163,58,.55)'; const wa = mpx(fretX(this.w)), wb = mpx(fretX(this.w + G.S)); g.fillRect(wa, my - 2, Math.max(4, wb - wa), 10);
-    g.fillStyle = '#5a5470'; for (const m of MARKS) { g.fillRect(mpx((fretX(m - 1) + fretX(m)) / 2) - 1, my + 1, 2, 4); }
+    g.fillStyle = '#5a5470'; for (const m of this.marks) { g.fillRect(mpx((fretX(m - 1) + fretX(m)) / 2) - 1, my + 1, 2, 4); }
     for (const mk of markers) { if (mk.open) continue; g.fillStyle = mk.color; g.beginPath(); g.arc(mpx(this._xOf(mk.x, G)), my + 3, 3, 0, Math.PI * 2); g.fill(); }
     return anim;
   }
@@ -283,7 +300,7 @@ export class Fretboard2D {
     const G = this._geom(); if (py < G.top - 6 || py > G.bot + 6) return null;
     const xr = this._xOf(px, G);
     let fret = 0;
-    if (px > G.pad && xr > 0) { for (let n = 1; n <= MAXF; n++) if (xr <= fretX(n)) { fret = n; break; } if (!fret) fret = MAXF; }
+    if (px > G.pad && xr > 0) { for (let n = 1; n <= this.maxf; n++) if (xr <= fretX(n)) { fret = n; break; } if (!fret) fret = this.maxf; }
     let best = 1, bd = Infinity; for (let s = 1; s <= this.N; s++) { const d = Math.abs(this._rowY(s, G) - py); if (d < bd) { bd = d; best = s; } }
     return { string: best, fret };
   }
