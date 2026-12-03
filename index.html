@@ -183,9 +183,11 @@
     </div>
     <div class="sound-info muted" id="soundInfo"></div>
     <div class="vp-sec">Amplificador <span id="ampBusy"></span></div>
-    <label class="chk"><input type="checkbox" id="chkAmpG"> Timbre das guitarras distorcidas</label>
-    <div class="tn-hint">Grave, médio e agudo das guitarras com overdrive e distorção. Com tudo no zero, o som fica igual ao original. Vale no Leve e no Realista.</div>
+    <label class="chk"><input type="checkbox" id="chkAmpG"> Guitarras com amplificador</label>
+    <div class="tn-hint">As guitarras com overdrive e distorção tocam por um amplificador de verdade: as notas dos acordes distorcem juntas, e os controles respondem na hora. Com tudo no zero, o som fica igual ao original. Ao abrir a música ou mudar a velocidade, o app leva alguns segundos preparando (enquanto isso, toca o som normal).</div>
     <div class="tn-grp amp-box" id="ampGBox">
+      <div class="amp-state" id="ampGState"></div>
+      <div class="tn-row"><label for="ampGain">Distorção</label><input type="range" class="purple amp-r" id="ampGain" data-k="gain" min="0" max="100" step="5" value="50"><b id="ampGainV">50%</b></div>
       <div class="tn-row"><label for="ampLow">Grave</label><input type="range" class="eq amp-r" id="ampLow" data-k="low" min="-12" max="12" step="1" value="0"><b id="ampLowV">0 dB</b></div>
       <div class="tn-row"><label for="ampMid">Médio</label><input type="range" class="eq amp-r" id="ampMid" data-k="mid" min="-12" max="12" step="1" value="0"><b id="ampMidV">0 dB</b></div>
       <div class="tn-row"><label for="ampHigh">Agudo</label><input type="range" class="eq amp-r" id="ampHigh" data-k="high" min="-12" max="12" step="1" value="0"><b id="ampHighV">0 dB</b></div>
@@ -551,6 +553,7 @@
 <script src="js/transpose.js"></script>
 <script src="js/sfedit.js"></script>
 <script src="js/amptone.js"></script>
+<script src="js/ampstem.js"></script>
 <script src="js/rep.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/fullview.js"></script>

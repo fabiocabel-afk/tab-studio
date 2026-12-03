@@ -831,3 +831,5 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
 .amp-box { margin-top: -2px; }
 .amp-foot { display: flex; justify-content: flex-end; }
 .amp-foot .btn { height: 32px; font-size: 12.5px; }
+.amp-state { color: var(--orange); font-size: 12.5px; min-height: 0; }
+.amp-state:empty { display: none; }

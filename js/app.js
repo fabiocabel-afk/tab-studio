@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.27.0';
+  const APP_VERSION = '2.28.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -29,6 +29,7 @@
   const TONE_KEYS = ['b', 'm', 't', 'dist', 'clean', 'bass', 'keys', 'kick', 'cym'];
   const TONE_PRESETS = { nat: {}, gtr: { t: -2, dist: 60, clean: 30 }, drm: { b: -3, kick: 50, cym: 30 }, full: { b: 3, m: 1, t: -3, dist: 30 } };
   const EQ = { nodes: new WeakMap(), all: [] };
+  let STEM = null;                      // amplificador da trilha inteira das guitarras distorcidas (js/ampstem.js)
   function eqGain(k) { const v = prefs.tone && +prefs.tone[k] || 0; return Math.max(-12, Math.min(12, v)); }
   // o som do tocador passa pelo equalizador antes de chegar no alto-falante
   (function hookAudio() {
@@ -50,8 +51,10 @@
             const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15;
             orig.call(lo, mid); orig.call(mid, hi); orig.call(hi, gain); orig.call(gain, lim); orig.call(lim, ctx.destination);
             ch = { lo, mid, hi, gain, lim }; EQ.nodes.set(ctx, ch); EQ.all.push(ch);
+            EQ.last = { ctx, input: lo };          // o amplificador das guitarras toca por aqui também
             setEq();
           }
+          EQ.src = this;                           // (testes: saída crua do tocador)
           return orig.call(this, ch.lo, ...rest);
         }
       } catch (e) { /* sem equalizador: segue direto */ }
@@ -234,20 +237,21 @@
   function instTone() { const t = prefs.tone || {}; const o = {}; ['dist', 'clean', 'bass', 'keys', 'kick', 'cym'].forEach(k => { o[k] = +t[k] || 0; }); return o; }
   /* amplificador das guitarras e baixo em destaque (js/amptone.js): um banco extra montado no aparelho, a partir das
      próprias gravações do banco escolhido, e carregado por cima dele. Régua no zero = som original (nem monta). */
-  const AMP_DEF = { gtr: false, bass: false, gain: 0, low: 0, mid: 0, high: 0, boost: 50 };
+  const AMP_DEF = { gtr: false, bass: false, gain: 50, low: 0, mid: 0, high: 0, boost: 50 };
   const AMP_BASS_MAX_DB = 6;          // volume extra do baixo com a régua no 100%
-  // (a régua de distorção fica guardada para o amplificador da trilha inteira; por ora o timbre da guitarra é só grave/médio/agudo)
-  function ampPrefs() { const a = Object.assign({}, AMP_DEF, prefs.amp || {}); a.gtr = !!a.gtr; a.bass = !!a.bass; a.gain = 0; return a; }
-  function ampActive() { const a = ampPrefs(), T = window.TabAmp; return !!T && (T.gtrActive(a) || T.bassActive(a)); }
+  function ampPrefs() { const a = Object.assign({}, AMP_DEF, prefs.amp || {}); a.gtr = !!a.gtr; a.bass = !!a.bass; return a; }
+  // o banco extra (js/amptone.js) agora só cuida do baixo; as guitarras vão pelo amplificador da trilha inteira (js/ampstem.js)
+  const ampBankPrefs = () => Object.assign(ampPrefs(), { gtr: false });
+  function ampActive() { const a = ampBankPrefs(), T = window.TabAmp; return !!T && T.bassActive(a); }
   const ampOn = () => ampActive();
   function ampKey() {
     const T = window.TabAmp; if (!T) return '';
-    const a = ampPrefs();
-    if (!T.gtrActive(a) && !T.bassActive(a)) return '';
-    return JSON.stringify([T.gtrActive(a) ? [a.low, a.mid, a.high] : 0, T.bassActive(a) ? a.boost : 0]);
+    const a = ampBankPrefs();
+    if (!T.bassActive(a)) return '';
+    return JSON.stringify([0, a.boost]);
   }
   const ampSrcs = {};
-  function ampSrc(name) {                     // 'gtr-lite' | 'gtr-real' | 'bass-lite' | 'bass-real'
+  function ampSrc(name) {                     // 'bass-lite' | 'bass-real'
     if (ampSrcs[name]) return ampSrcs[name];
     const W = name.replace(/-/g, '_').toUpperCase(), SRC = window['TABSTUDIO_AMP_' + W + '_SRC'];
     const emb = () => new Promise((ok, no) => {
@@ -259,11 +263,9 @@
     return ampSrcs[name];
   }
   async function ampBank(which) {
-    const T = window.TabAmp, a = ampPrefs();
-    if (!T || (!T.gtrActive(a) && !T.bassActive(a))) return null;
-    const packs = {};
-    if (T.gtrActive(a)) packs.gtr = await ampSrc('gtr-' + which);
-    if (T.bassActive(a)) packs.bass = await ampSrc('bass-' + which);
+    const T = window.TabAmp, a = ampBankPrefs();
+    if (!T || !T.bassActive(a)) return null;
+    const packs = { bass: await ampSrc('bass-' + which) };
     const b = T.build(packs, a, which);
     return b ? toned(b) : null;          // "Abafar" por instrumento também vale para o som novo
   }
@@ -562,8 +564,8 @@
     tbar.setState({ visible: S.tracks, primary: S.primary, mix: S.mix });
     sync3d();
   }
-  function setMute(i) { const m = mixOf(i); m.mute = !m.mute; api.changeTrackMute([S.score.tracks[i]], m.mute); refreshTrackUI(); }
-  function setSolo(i) { const m = mixOf(i); m.solo = !m.solo; api.changeTrackSolo([S.score.tracks[i]], m.solo); refreshTrackUI(); }
+  function setMute(i) { const m = mixOf(i); m.mute = !m.mute; api.changeTrackMute([S.score.tracks[i]], m.mute); refreshTrackUI(); if (STEM) STEM.mix(); }
+  function setSolo(i) { const m = mixOf(i); m.solo = !m.solo; api.changeTrackSolo([S.score.tracks[i]], m.solo); refreshTrackUI(); if (STEM) STEM.mix(); }
   function seekToBar(bar) {
     const mb = S.score && S.score.masterBars[bar]; if (!mb) return;
     const tc = api.tickCache;
@@ -858,6 +860,52 @@
     hzKick();
     if (!S.playing) scheduleIdle();   // parado: ao mudar de lugar, o instrumento mostra as notas dali
   });
+  /* ---------- amplificador da trilha inteira (guitarras com overdrive/distorção) ---------- */
+  const isAmpTrack = t => !t.staves[0].isPercussion && (t.playbackInfo.program === 29 || t.playbackInfo.program === 30);
+  const scoreIds = new WeakMap(); let scoreIdN = 0;
+  const scoreId = sc => { if (!scoreIds.has(sc)) scoreIds.set(sc, ++scoreIdN); return scoreIds.get(sc); };
+  function stemStatus(txt) {
+    const el = $('ampGState'); if (!el) return;
+    el.textContent = txt === 'preparando…' ? 'preparando o amplificador…' : txt === 'pronto' ? '' : txt === 'erro' ? 'não foi possível preparar o amplificador; tocando o som normal' : txt;
+  }
+  if (window.TabStem) {
+    STEM = window.TabStem.Engine({
+      api, ctx: () => EQ.last && EQ.last.ctx, dest: () => EQ.last && EQ.last.input,
+      gainOf: stemGain, panOf: t => Math.max(-1, Math.min(1, ((t.playbackInfo.balance == null ? 8 : t.playbackInfo.balance) - 8) / 8)),
+      onStatus: stemStatus, onOwn: () => { if (S.score) applyMix(); }
+    });
+    api.playerStateChanged.on(e => STEM.onState(e.state === 1, api.tickPosition));
+    api.playerPositionChanged.on(e => STEM.onPos(e.currentTick, !!e.isSeek));
+  }
+  // velocidade: o preparo sai no andamento da música; os andamentos são escalados só enquanto o motor gera as notas
+  // (essa parte é imediata, dentro da própria chamada) e voltam ao normal em seguida
+  function withSpeed(sc, speed, fn) {
+    if (!speed || Math.abs(speed - 1) < 1e-6) return fn();
+    const saved = [], mb0 = sc.masterBars[0]; let added = null;
+    if (mb0 && !mb0.tempoAutomations.length) { added = at.model.Automation.buildTempoAutomation(false, 0, sc.tempo || 120, 2); mb0.tempoAutomations.push(added); }
+    for (const mb of sc.masterBars) for (const a of mb.tempoAutomations) { saved.push([a, a.value]); a.value *= speed; }
+    try { return fn(); }
+    finally { for (const [a, v] of saved) a.value = v; if (added) mb0.tempoAutomations.splice(mb0.tempoAutomations.indexOf(added), 1); }
+  }
+  async function* stemRender(t, sr, ms) {
+    const sc = api.score, o = new at.synth.AudioExportOptions();
+    o.sampleRate = sr; o.metronomeVolume = 0; o.masterVolume = 1;
+    o.trackVolume = new Map(sc.tracks.map(x => [x.index, x.index === t.index ? 1 : 0]));
+    const ex = await withSpeed(sc, api.playbackSpeed || 1, () => api.exportAudio(o));
+    try { for (;;) { const c = await ex.render(ms); if (!c) break; yield c; } }
+    finally { try { ex.destroy(); } catch (e) { /* ok */ } }
+  }
+  function stemSync() {
+    if (!STEM) return;
+    const a = ampPrefs();
+    if (!a.gtr || !S.score || !api.score) { if (STEM.enabled) STEM.disable(); return; }
+    if (S.edit) { if (STEM.enabled) STEM.disable(); stemStatus('o amplificador volta quando sair da edição'); return; }
+    if (SOUND.pending || SOUND.loadsLeft || SOUND.busy || !S.playerReady) return;   // espera o som assentar
+    const tr = api.score.tracks.filter(isAmpTrack);
+    const key = [scoreId(api.score), tr.map(t => t.index + ':' + t.playbackInfo.program).join(','), api.playbackSpeed || 1, SOUND.cur, SOUND.toneKey].join('|');
+    if (key !== STEM.key) { STEM.rebuild(key, tr, stemRender); STEM.setSettings({ gain: a.gain, low: a.low, mid: a.mid, high: a.high }); }
+  }
+  setInterval(stemSync, 400);
   // depois de trocar de música: espera o MIDI e o desenho ficarem prontos (o trecho depende dos dois)
   const midiWaiters = []; let waitMidi = false, waitRender = false;
   function runWaiters() { if (waitMidi || waitRender) return; midiWaiters.splice(0).forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
@@ -1108,13 +1156,17 @@
     });
   }
   function setAmp(patch) { prefs.amp = Object.assign(ampPrefs(), patch); savePrefs(); showAmp(); }
-  $('chkAmpG').onchange = () => { setAmp({ gtr: $('chkAmpG').checked }); applyInstTone(); };
+  $('chkAmpG').onchange = () => { setAmp({ gtr: $('chkAmpG').checked }); stemSync(); };
   $('chkAmpB').onchange = () => { setAmp({ bass: $('chkAmpB').checked }); applyInstTone(); };
+  const STEM_KEYS = ['gain', 'low', 'mid', 'high'];
+  const stemLive = () => { const a = ampPrefs(); if (STEM) STEM.setSettings({ gain: a.gain, low: a.low, mid: a.mid, high: a.high }); };
   document.querySelectorAll('input.amp-r').forEach(el => {
-    el.oninput = () => { prefs.amp = Object.assign(ampPrefs(), { [el.dataset.k]: +el.value }); showAmp(); };
-    el.onchange = () => { savePrefs(); applyInstTone(); };
+    const k = el.dataset.k;
+    // guitarra: responde enquanto a régua anda (amplificador ao vivo); baixo: refaz o banco ao soltar
+    el.oninput = () => { prefs.amp = Object.assign(ampPrefs(), { [k]: +el.value }); showAmp(); if (STEM_KEYS.includes(k)) stemLive(); };
+    el.onchange = () => { savePrefs(); if (!STEM_KEYS.includes(k)) applyInstTone(); };
   });
-  $('ampReset').onclick = e => { e.stopPropagation(); const a = ampPrefs(); setAmp(Object.assign({}, AMP_DEF, { gtr: a.gtr, bass: a.bass })); applyInstTone(); };
+  $('ampReset').onclick = e => { e.stopPropagation(); const a = ampPrefs(); setAmp(Object.assign({}, AMP_DEF, { gtr: a.gtr, bass: a.bass })); stemLive(); applyInstTone(); };
   showAmp();
   /* destacar o instrumento da tela */
   function showFocus() {
@@ -1286,13 +1338,22 @@
   function focusGain(t) { const db = focusDb(); return db && S.score && S.score.tracks.length > 1 && t.index === S.primary ? Math.pow(10, db / 20) : 1; }
   // o baixo do banco Realista é gravado bem mais baixo que os outros instrumentos: corrige só no tocar (o Mixer não muda)
   function bankGain(t) { const pg = t.playbackInfo.program; return bankReal() && !t.staves[0].isPercussion && pg >= 32 && pg <= 39 ? Math.pow(10, REAL_BASS_DB / 20) : 1; }
-  function trackVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * (ampTrackGain(t) ?? bankGain(t)); }
+  function baseVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * (ampTrackGain(t) ?? bankGain(t)); }
+  // com o amplificador pronto, a trilha toca pelo áudio preparado; o tocador principal a deixa em silêncio
+  function trackVol(t) { return STEM && STEM.owns(t) ? 0 : baseVol(t); }
+  // volume do áudio preparado: o mesmo da trilha, respeitando mudo e solo do mixer
+  function stemGain(t) {
+    const m = S.mix[t.index]; if (m && m.mute) return 0;
+    if (Object.values(S.mix).some(x => x && x.solo) && !(m && m.solo)) return 0;
+    return baseVol(t);
+  }
   function applyMix() {
     if (!S.score) return;
     for (const t of S.score.tracks) { const m = S.mix[t.index]; if (m) { api.changeTrackMute([t], m.mute); api.changeTrackSolo([t], m.solo); } }
     // a destacada por último: se dividir o canal de som com outra trilha, o destaque vale para o canal
     const order = S.score.tracks.filter(t => t.index !== S.primary).concat(S.score.tracks.filter(t => t.index === S.primary));
     for (const t of order) api.changeTrackVolume([t], trackVol(t));
+    if (STEM) STEM.mix();
     S.focusKey = focusDb() + ':' + S.primary + ':' + bankReal() + ':' + ampMixKey();
   }
   function syncFocus() { if (S.score && !waitMidi && S.focusKey !== focusDb() + ':' + S.primary + ':' + bankReal() + ':' + ampMixKey()) applyMix(); }
@@ -1320,7 +1381,7 @@
       name.onclick = e => selectTrack(t.index, e.ctrlKey || e.metaKey || e.shiftKey);
       bm.onclick = () => setMute(t.index);
       bs.onclick = () => setSolo(t.index);
-      d.querySelector('.vol input').oninput = ev => { m.vol = ev.target.value / 100; api.changeTrackVolume([t], trackVol(t)); };
+      d.querySelector('.vol input').oninput = ev => { m.vol = ev.target.value / 100; api.changeTrackVolume([t], trackVol(t)); if (STEM) STEM.mix(); };
       paintRange(d.querySelector('.vol input'));
       box.appendChild(d);
     });
@@ -2671,7 +2732,7 @@
       else if (it.id.startsWith('mix:')) {
         const k = +it.id.slice(4), m = (b.mix || {})[k], t = S.score && S.score.tracks[k];
         S.mix[k] = m ? { mute: !!m.mute, solo: !!m.solo, vol: m.vol == null ? 1 : m.vol } : { mute: false, solo: false, vol: 1 };
-        if (t) { api.changeTrackMute([t], S.mix[k].mute); api.changeTrackSolo([t], S.mix[k].solo); api.changeTrackVolume([t], trackVol(t)); }
+        if (t) { api.changeTrackMute([t], S.mix[k].mute); api.changeTrackSolo([t], S.mix[k].solo); api.changeTrackVolume([t], trackVol(t)); if (STEM) STEM.mix(); }
         refreshTrackUI();
       }
       else if (it.id === 'test') endKeyTest();
@@ -2902,7 +2963,7 @@
   checkDraft();
 
   // ganchos para testes automatizados
-  window.TabStudio = { heal3d, trackVol, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
+  window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
     loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
