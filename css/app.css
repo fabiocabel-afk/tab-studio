@@ -825,3 +825,9 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
 .hz-line { position: absolute; width: 3px; z-index: 4; pointer-events: none; background: #FF9901; border-radius: 2px; box-shadow: 0 0 10px rgba(255,153,1,.65), 0 0 2px rgba(255,153,1,.9); }
 .hz-line[hidden] { display: none; }
 #viewport.hz-follow .at-cursor-beat { visibility: hidden; }
+/* ---------- v2.25: amplificador das guitarras e baixo em destaque ---------- */
+#ampBusy { color: var(--orange); }
+.amp-box[hidden], .amp-foot[hidden] { display: none; }
+.amp-box { margin-top: -2px; }
+.amp-foot { display: flex; justify-content: flex-end; }
+.amp-foot .btn { height: 32px; font-size: 12.5px; }

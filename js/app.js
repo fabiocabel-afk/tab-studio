@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.24.0';
+  const APP_VERSION = '2.25.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -188,7 +188,7 @@
     api.playerReady.on(loadSf);
   }
   /* ---------------- som: Leve (sonivox, 1 MB, já incluso) ou Realista (GeneralUser GS, ~10 MB, baixado uma vez) ---------------- */
-  const SOUND = { cur: 'lite', busy: false, liteBytes: null, resume: false, toneKey: '{"dist":0,"clean":0,"bass":0,"keys":0,"kick":0,"cym":0}' };
+  const SOUND = { cur: 'lite', busy: false, liteBytes: null, resume: false, toneKey: '{"dist":0,"clean":0,"bass":0,"keys":0,"kick":0,"cym":0}|', seq: 0, loadsLeft: 0, ampSrc: null };
   async function liteBytes() {
     if (SOUND.liteBytes) return SOUND.liteBytes;
     if (window.TABSTUDIO_SF_B64) SOUND.liteBytes = Uint8Array.from(atob(window.TABSTUDIO_SF_B64), c => c.charCodeAt(0));
@@ -232,21 +232,60 @@
   }
   // ajuste por instrumento aplicado ao banco (sem ajuste = o próprio arquivo)
   function instTone() { const t = prefs.tone || {}; const o = {}; ['dist', 'clean', 'bass', 'keys', 'kick', 'cym'].forEach(k => { o[k] = +t[k] || 0; }); return o; }
-  const toneKey = () => JSON.stringify(instTone());
+  /* amplificador das guitarras e baixo em destaque (js/amptone.js): um banco extra montado no aparelho e
+     carregado por cima do banco escolhido. Volume casado com cada banco (medido: Leve e Realista soam diferentes). */
+  const AMP_DEF = { gtr: false, bass: false, gain: 50, low: 0, mid: 0, high: 0, boost: 60 };
+  const AMP_CAL = { lite: { gAtt: 39, bassDb: 7.9 }, real: { gAtt: 133, bassDb: 5.5 } };   // medido (e2e53): guitarra no mesmo volume da original; baixo igual + destaque
+  function ampPrefs() { const a = Object.assign({}, AMP_DEF, prefs.amp || {}); a.gtr = !!a.gtr; a.bass = !!a.bass; return a; }
+  const ampOn = () => { const a = ampPrefs(); return a.gtr || a.bass; };
+  function ampKey() { const a = ampPrefs(); if (!a.gtr && !a.bass) return ''; return JSON.stringify([a.gtr ? [a.gain, a.low, a.mid, a.high] : 0, a.bass ? a.boost : 0]); }
+  function ampSrc() {
+    if (SOUND.ampSrc) return SOUND.ampSrc;
+    const emb = () => new Promise((ok, no) => {
+      if (window.TABSTUDIO_AMP_B64) return ok();
+      const sc = document.createElement('script'); sc.src = window.TABSTUDIO_AMP_SRC; sc.onload = ok; sc.onerror = () => no(new Error('não foi possível baixar o amplificador')); document.head.appendChild(sc);
+    }).then(() => Uint8Array.from(atob(window.TABSTUDIO_AMP_B64), c => c.charCodeAt(0)));
+    SOUND.ampSrc = (window.TABSTUDIO_AMP_SRC ? emb() : fetch(new URL('soundfont/amp-src.bin', location.href).href).then(r => { if (!r.ok) throw new Error('o servidor respondeu ' + r.status); return r.arrayBuffer(); }).then(b => new Uint8Array(b)))
+      .catch(e => { SOUND.ampSrc = null; throw e; });
+    return SOUND.ampSrc;
+  }
+  async function ampBank(which) {
+    if (!ampOn() || !window.TabAmp) return null;
+    const a = ampPrefs(), cal = AMP_CAL[which] || AMP_CAL.lite;
+    const b = window.TabAmp.build(await ampSrc(), Object.assign({}, a, { attG: cal.gAtt }));
+    return b ? toned(b) : null;          // "Abafar" por instrumento também vale para o som novo
+  }
+  // volume da trilha de baixo com o "Baixo em destaque" (substitui a correção do baixo do Realista)
+  function ampBassOn(t) { const pg = t.playbackInfo.program; return SOUND.ampLive && SOUND.ampLive.bass && !t.staves[0].isPercussion && pg >= 32 && pg <= 37; }
+  function ampBassGain() { const a = SOUND.ampLive || AMP_DEF, cal = AMP_CAL[SOUND.cur] || AMP_CAL.lite; return Math.pow(10, (cal.bassDb + 6 * (a.boost / 60)) / 20); }
+  const ampMixKey = () => SOUND.ampLive ? (SOUND.ampLive.bass ? 'b' + SOUND.ampLive.boost : '') : '';
+  const toneKey = () => JSON.stringify(instTone()) + '|' + ampKey();
   function toned(bytes) { try { return window.TabSfEdit ? window.TabSfEdit.apply(bytes, instTone()) : bytes; } catch (e) { console.error(e); return bytes; } }
-  function loadSf(bytes, which, why) {
+  async function loadSf(bytes, which, why) {
+    const seq = ++SOUND.seq;
+    let extra = null;
+    if (ampOn()) {
+      const bz = $('ampBusy'); if (bz) bz.textContent = 'preparando…';
+      try { extra = await ampBank(which); }
+      catch (e) { console.error(e); toast('Não foi possível preparar o amplificador: ' + (e.message || e) + '. Segue com o som normal.', 'err', 6000); extra = null; const ab = $('ampBusy'); if (ab) ab.textContent = ''; }
+      if (seq !== SOUND.seq) return;          // outra troca começou enquanto montava: vale a mais nova
+    }
     SOUND.why = why || '';
     SOUND.toneKey = toneKey();
     SOUND.rawQueued = bytes;
     bytes = toned(bytes);
-    SOUND.resume = S.playing;
+    SOUND.resume = S.playing || (SOUND.pending ? SOUND.resume : false);   // troca em cima de troca: mantém a intenção de voltar a tocar
     if (S.playing) api.pause();
     SOUND.pending = which;
+    SOUND.ampNext = extra ? ampPrefs() : null;
     let okLoad = false;
+    SOUND.loadsLeft = extra ? 2 : 1;
     try { okLoad = api.loadSoundFont(bytes, false); } catch (e) { okLoad = false; }
+    if (okLoad !== false && extra) { try { api.loadSoundFont(extra, true); } catch (e) { console.error(e); SOUND.loadsLeft = 1; SOUND.ampNext = null; } }
     // sem música aberta o tocador ainda não existe: guarda para ligar assim que ele ficar pronto
     if (okLoad === false) {
-      SOUND.queued = { bytes: SOUND.rawQueued, which }; SOUND.pending = null;
+      SOUND.queued = { bytes: SOUND.rawQueued, which }; SOUND.pending = null; SOUND.loadsLeft = 0; SOUND.resume = false;
+      { const ab = $('ampBusy'); if (ab) ab.textContent = ''; }
       const bz = $('tnBusy'); if (bz) bz.textContent = '';
       if (why === 'tone') toast('Timbre guardado: vale assim que você abrir uma música', 'ok');
       else if (why !== 'start') toast(which === 'real' ? 'Som realista pronto: liga quando você abrir uma música' : 'Som leve escolhido', 'ok');
@@ -298,9 +337,12 @@
     realInfo();
   }
   api.soundFontLoaded.on(() => {
+    if (SOUND.loadsLeft > 1) { SOUND.loadsLeft--; return; }      // banco principal pronto; falta o extra (amplificador)
+    SOUND.loadsLeft = 0;
     if (SOUND.pending) {
-      SOUND.cur = SOUND.pending; SOUND.pending = null;
+      SOUND.cur = SOUND.pending; SOUND.pending = null; SOUND.ampLive = SOUND.ampNext; SOUND.ampNext = null; S.focusKey = null;
       setEq(); syncFocus();
+      { const ab = $('ampBusy'); if (ab) ab.textContent = ''; }
       if (SOUND.why === 'tone') { const b = $('tnBusy'); if (b) b.textContent = ''; toast('Timbre aplicado', 'ok'); }
       else if (SOUND.why !== 'start') toast(SOUND.cur === 'real' ? 'Som realista ligado' : 'Som leve ligado', 'ok');
       if (SOUND.resume) { SOUND.resume = false; setTimeout(() => api.play(), 150); }
@@ -310,7 +352,7 @@
     if (SOUND.queued) { const q = SOUND.queued; SOUND.queued = null; SOUND.started = true; loadSf(q.bytes, q.which); return; }
     if (prefs.sound === 'real' && SOUND.cur === 'lite' && !SOUND.started) { SOUND.started = true; setSound('real', false); return; }
     // som leve com ajuste por instrumento guardado: recarrega já ajustado
-    if (!SOUND.started) { SOUND.started = true; if (toneKey() !== SOUND.toneKey && Object.values(instTone()).some(v => v > 0)) liteBytes().then(b => loadSf(b, 'lite', 'start')); }
+    if (!SOUND.started) { SOUND.started = true; if (toneKey() !== SOUND.toneKey) liteBytes().then(b => loadSf(b, 'lite', 'start')); }
   });
 
   /* ---------------- utilidades ---------------- */
@@ -1016,7 +1058,7 @@
     toneT = setTimeout(async () => {
       if (toneKey() === SOUND.toneKey) return;
       if (SOUND.busy) { applyInstTone(); return; }
-      const b = $('tnBusy'); if (b) b.textContent = 'aplicando…';
+      const b = $('tnBusy'); if (b) b.textContent = 'aplicando…'; const ab = $('ampBusy'); if (ab) ab.textContent = ampOn() ? 'aplicando…' : '';
       let base = null;
       if (SOUND.cur === 'real') { try { base = await Store.get('sfReal'); } catch (e) { base = null; } }
       if (!base) base = await liteBytes();
@@ -1037,6 +1079,27 @@
   });
   $('toneReset').onclick = e => { e.stopPropagation(); prefs.tone = {}; savePrefs(); setEq(); showTone(); applyInstTone(); };
   showTone();
+  /* amplificador das guitarras e baixo em destaque: interruptores + regulagem (aplica ao soltar a régua) */
+  function showAmp() {
+    const a = ampPrefs();
+    $('chkAmpG').checked = a.gtr; $('chkAmpB').checked = a.bass;
+    $('ampGBox').hidden = !a.gtr; $('ampBBox').hidden = !a.bass;
+    $('ampFoot').hidden = !a.gtr && !a.bass;
+    document.querySelectorAll('input.amp-r').forEach(el => {
+      const k = el.dataset.k, v = +a[k]; el.value = v;
+      if (el.classList.contains('eq')) { $(el.id + 'V').textContent = dbTxt(v); const p = (v + 6) / 12 * 100; el.style.setProperty('--lo', Math.min(50, p) + '%'); el.style.setProperty('--hi', Math.max(50, p) + '%'); }
+      else { $(el.id + 'V').textContent = v + '%'; paintRange(el); }
+    });
+  }
+  function setAmp(patch) { prefs.amp = Object.assign(ampPrefs(), patch); savePrefs(); showAmp(); }
+  $('chkAmpG').onchange = () => { setAmp({ gtr: $('chkAmpG').checked }); applyInstTone(); };
+  $('chkAmpB').onchange = () => { setAmp({ bass: $('chkAmpB').checked }); applyInstTone(); };
+  document.querySelectorAll('input.amp-r').forEach(el => {
+    el.oninput = () => { prefs.amp = Object.assign(ampPrefs(), { [el.dataset.k]: +el.value }); showAmp(); };
+    el.onchange = () => { savePrefs(); applyInstTone(); };
+  });
+  $('ampReset').onclick = e => { e.stopPropagation(); const a = ampPrefs(); setAmp(Object.assign({}, AMP_DEF, { gtr: a.gtr, bass: a.bass })); applyInstTone(); };
+  showAmp();
   /* destacar o instrumento da tela */
   function showFocus() {
     $('chkFocus').checked = !!prefs.focusVol;
@@ -1207,16 +1270,16 @@
   function focusGain(t) { const db = focusDb(); return db && S.score && S.score.tracks.length > 1 && t.index === S.primary ? Math.pow(10, db / 20) : 1; }
   // o baixo do banco Realista é gravado bem mais baixo que os outros instrumentos: corrige só no tocar (o Mixer não muda)
   function bankGain(t) { const pg = t.playbackInfo.program; return bankReal() && !t.staves[0].isPercussion && pg >= 32 && pg <= 39 ? Math.pow(10, REAL_BASS_DB / 20) : 1; }
-  function trackVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * bankGain(t); }
+  function trackVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * (ampBassOn(t) ? ampBassGain() : bankGain(t)); }
   function applyMix() {
     if (!S.score) return;
     for (const t of S.score.tracks) { const m = S.mix[t.index]; if (m) { api.changeTrackMute([t], m.mute); api.changeTrackSolo([t], m.solo); } }
     // a destacada por último: se dividir o canal de som com outra trilha, o destaque vale para o canal
     const order = S.score.tracks.filter(t => t.index !== S.primary).concat(S.score.tracks.filter(t => t.index === S.primary));
     for (const t of order) api.changeTrackVolume([t], trackVol(t));
-    S.focusKey = focusDb() + ':' + S.primary + ':' + bankReal();
+    S.focusKey = focusDb() + ':' + S.primary + ':' + bankReal() + ':' + ampMixKey();
   }
-  function syncFocus() { if (S.score && !waitMidi && S.focusKey !== focusDb() + ':' + S.primary + ':' + bankReal()) applyMix(); }
+  function syncFocus() { if (S.score && !waitMidi && S.focusKey !== focusDb() + ':' + S.primary + ':' + bankReal() + ':' + ampMixKey()) applyMix(); }
   function buildTrackList() {
     const box = $('trackList'); box.innerHTML = '';
     if (!S.score) return;
@@ -2823,7 +2886,7 @@
   checkDraft();
 
   // ganchos para testes automatizados
-  window.TabStudio = { heal3d, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
+  window.TabStudio = { heal3d, trackVol, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
     loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };

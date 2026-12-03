@@ -182,6 +182,21 @@
       </select>
     </div>
     <div class="sound-info muted" id="soundInfo"></div>
+    <div class="vp-sec">Amplificador <span id="ampBusy"></span></div>
+    <label class="chk"><input type="checkbox" id="chkAmpG"> Guitarras com amplificador</label>
+    <div class="tn-hint">Overdrive e distorção passam a ser a guitarra limpa tocando num pedal, amplificador e caixa de verdade. Vale no Leve e no Realista.</div>
+    <div class="tn-grp amp-box" id="ampGBox">
+      <div class="tn-row"><label for="ampGain">Ganho</label><input type="range" class="purple amp-r" id="ampGain" data-k="gain" min="0" max="100" step="5" value="50"><b id="ampGainV">50%</b></div>
+      <div class="tn-row"><label for="ampLow">Grave</label><input type="range" class="eq amp-r" id="ampLow" data-k="low" min="-6" max="6" step="1" value="0"><b id="ampLowV">0 dB</b></div>
+      <div class="tn-row"><label for="ampMid">Médio</label><input type="range" class="eq amp-r" id="ampMid" data-k="mid" min="-6" max="6" step="1" value="0"><b id="ampMidV">0 dB</b></div>
+      <div class="tn-row"><label for="ampHigh">Agudo</label><input type="range" class="eq amp-r" id="ampHigh" data-k="high" min="-6" max="6" step="1" value="0"><b id="ampHighV">0 dB</b></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="chkAmpB"> Baixo em destaque</label>
+    <div class="tn-hint">Faz o baixo aparecer até em alto-falante de celular e notebook: realça a parte do som que eles conseguem tocar e o ataque de cada nota.</div>
+    <div class="tn-grp amp-box" id="ampBBox">
+      <div class="tn-row"><label for="ampBoost">Destaque</label><input type="range" class="purple amp-r" id="ampBoost" data-k="boost" min="0" max="100" step="5" value="60"><b id="ampBoostV">60%</b></div>
+    </div>
+    <div class="amp-foot" id="ampFoot"><button type="button" class="btn" id="ampReset"><svg class="i" aria-hidden="true"><use href="#i-undo"/></svg>Regulagem original</button></div>
     <div class="vp-sec">Destaque</div>
     <label class="chk"><input type="checkbox" id="chkFocus"> Destacar o instrumento da tela</label>
     <div class="tn-hint">A trilha selecionada (a que você troca com ▲▼) toca um pouco mais alta que as outras. Os volumes do Mixer não mudam.</div>
@@ -536,6 +551,7 @@
 <script src="js/trackbar.js"></script>
 <script src="js/transpose.js"></script>
 <script src="js/sfedit.js"></script>
+<script src="js/amptone.js"></script>
 <script src="js/rep.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/fullview.js"></script>
