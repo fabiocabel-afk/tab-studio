@@ -541,20 +541,24 @@
       inp.multiple = mode === 'add';
       inp.value = '';
       inp.onchange = async () => {
-        const files = [...inp.files]; inp.value = '';
-        if (!files.length) return;
-        if (mode === 'import') {
-          try { importBytes(new Uint8Array(await files[0].arrayBuffer()), files[0].name); }
-          catch (e) { showMsg('Erro ao ler arquivo', esc(e.message)); }
-        } else addFiles(repId, files);
+        const files = [...inp.files];
+        if (!files.length) { inp.value = ''; return; }
+        // lê tudo NA HORA, antes de esvaziar o seletor e de guardar (no Android o acesso ao arquivo é temporário)
+        const read = [], unread = []; let lastErr = null;
+        for (const f of files) { try { read.push([f.name, await window.TabRead.bytes(f)]); } catch (e) { unread.push(f.name); lastErr = e; } }
+        inp.value = '';
+        if (unread.length) window.TabRead.error(lastErr, unread);
+        if (!read.length) return;
+        if (mode === 'import') importBytes(read[0][1], read[0][0]);
+        else addFiles(repId, read);
       };
       inp.click();
     }
-    async function addFiles(repId, files) {
+    async function addFiles(repId, files) {          // files: [[nome, bytes já lidos]]
       let ok = 0; const bad = [];
-      for (const f of files) {
-        let bytes, sc;
-        try { bytes = new Uint8Array(await f.arrayBuffer()); sc = C.parseScore(bytes); } catch (e) { bad.push(f.name); continue; }
+      for (const [name, bytes] of files) {
+        const f = { name }; let sc;
+        try { sc = C.parseScore(bytes); } catch (e) { bad.push(f.name); continue; }
         let fid = null;
         try { fid = await putFile(bytes); await addItem(repId, { fid, name: f.name, title: sc.title || '', artist: sc.artist || '', size: bytes.length, settings: null }); ok++; }
         catch (e) { if (fid) await C.gcFile(fid).catch(() => { /* segue */ }); saveErr(e, 'A música <b>' + esc(f.name) + '</b>'); break; }

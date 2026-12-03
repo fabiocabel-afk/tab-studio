@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.28.0';
+  const APP_VERSION = '2.29.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -807,16 +807,33 @@
     return '';
   }
   function recentDialog() { return Rep.openLibrary('recent'); }
+  /* leitura do arquivo escolhido. No Android o acesso que o sistema dá ao arquivo é temporário — ainda mais com
+     arquivos do WhatsApp, do Google Drive ou da lista "Recentes" —, então o app lê o conteúdo NA HORA (antes de
+     qualquer pergunta) e, se o sistema recusar, tenta de novo uma vez. */
+  async function readFileBytes(file) {
+    try { return new Uint8Array(await file.arrayBuffer()); }
+    catch (e) {
+      await new Promise(r => setTimeout(r, 300));
+      return new Uint8Array(await file.arrayBuffer());
+    }
+  }
+  function showFileErr(e, names) {
+    const list = '<b>' + [].concat(names).map(esc).join('</b>, <b>') + '</b>';
+    if (e && /NotFound|NotReadable|Security|NotAllowed/.test(e.name || '')) {
+      showMsg('Não foi possível abrir o arquivo', 'O aparelho não liberou ' + list + ' para o app ler. Isso costuma acontecer com arquivos abertos direto do WhatsApp, do Google Drive ou da lista "Recentes".<br><br>Para resolver: salve o arquivo no aparelho (por exemplo, na pasta Downloads) e abra de novo, escolhendo pela pasta onde ele está.');
+    } else showMsg('Erro ao ler arquivo', list + ': ' + esc((e && e.message) || String(e)));
+  }
+  window.TabRead = { bytes: readFileBytes, error: showFileErr };
   async function openFile(file, extra) {
     if (!file) return;
+    let bytes;
+    try { bytes = await readFileBytes(file); } catch (e) { showFileErr(e, file.name); return; }   // antes de qualquer pergunta
     if (/\.(zip|tabrep)$/i.test(file.name) && Rep) {
-      try { const b = new Uint8Array(await file.arrayBuffer()); if (await Rep.isRepZip(b)) { Rep.importBytes(b, file.name); return; } if (window.TabBackup && await window.TabBackup.isBackupZip(b)) { window.TabBackup.restore(b, file.name); return; } }
+      try { if (await Rep.isRepZip(bytes)) { Rep.importBytes(bytes, file.name); return; } if (window.TabBackup && await window.TabBackup.isBackupZip(bytes)) { window.TabBackup.restore(bytes, file.name); return; } }
       catch (e) { showMsg('Erro ao ler arquivo', esc(e.message)); return; }
     }
     if (!(await confirmLeave())) return;
     try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
       if (Rep && await Rep.isRepZip(bytes)) { Rep.importBytes(bytes, file.name); return; }
       if (window.TabBackup && await window.TabBackup.isBackupZip(bytes)) { window.TabBackup.restore(bytes, file.name); return; }
       await openAsRecent(bytes, file.name, extra);
@@ -2831,7 +2848,8 @@
     sync();
   }
   $('wOpen').onclick = () => $('fileInput').click();
-  $('fileInput').onchange = () => { const f = $('fileInput').files[0]; $('fileInput').value = ''; openFile(f); };
+  // lê o arquivo antes de esvaziar o seletor (no Android, esvaziar pode fazer o sistema soltar o arquivo)
+  $('fileInput').onchange = () => { const f = $('fileInput').files[0]; openFile(f).finally(() => { $('fileInput').value = ''; }); };
   $('wNew').onclick = newSongDialog;
   $('wDemo').onclick = openDemo;
   $('wRecent').onclick = recentDialog;
@@ -2876,7 +2894,8 @@
   if ('launchQueue' in window) {
     window.launchQueue.setConsumer(async params => {
       if (!params.files || !params.files.length) return;
-      const h = params.files[0]; const f = await h.getFile();
+      const h = params.files[0]; let f;
+      try { f = await h.getFile(); } catch (e) { showFileErr(e, h.name || 'arquivo'); return; }
       openFile(f, /\.gp$/i.test(f.name) ? { saveHandle: h } : {});
     });
   }

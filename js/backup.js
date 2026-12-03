@@ -162,7 +162,7 @@
     function pickRestore() { const i = $('bkFileInput'); i.value = ''; i.click(); }
     $('bkFileInput').onchange = async () => {
       const f = $('bkFileInput').files[0]; if (!f) return;
-      const b = new Uint8Array(await f.arrayBuffer());
+      let b; try { b = await window.TabRead.bytes(f); } catch (e) { window.TabRead.error(e, f.name); return; }
       if (!(await isBackupZip(b))) {
         if (await C.Rep.isRepZip(b)) { C.Rep.importBytes(b, f.name); return; }
         showMsg('Não é um backup', 'O arquivo <b>' + esc(f.name) + '</b> não é um backup do Tab Studio. O backup se chama <b>tab-studio-backup-….zip</b>.'); return;
