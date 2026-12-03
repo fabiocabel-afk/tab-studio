@@ -3,10 +3,9 @@
  * trilha só. Em vez disso o app monta, no próprio aparelho, um pequeno banco de sons extra que é carregado por cima
  * do banco escolhido (Leve ou Realista) e substitui só estes instrumentos. A matéria-prima são as próprias gravações
  * dos bancos (soundfont/amp-*.bin): com a régua no zero o som é o original, e cada régua só acrescenta.
- *  - Guitarras com amplificador (overdrive 29 e distorção 30): gravações reais de guitarra distorcida (as do
- *    Realista — o Leve não tem guitarra gravada, só um ciclo de onda repetido) + mais saturação (válvula, com
- *    sobreamostragem para não chiar) e grave/médio/agudo. No Realista, tudo no zero = som original; no Leve, ligar
- *    já troca pela gravação real.
+ *  - Timbre das guitarras distorcidas (overdrive 29 e distorção 30): grave, médio e agudo (±12 dB) sobre as
+ *    gravações do próprio banco. (A distorção "de verdade" precisa processar a trilha inteira — notas do acorde
+ *    juntas —, então não é feita aqui.)
  *  - Baixo em destaque (32–37): harmônicos (a parte que alto-falante pequeno toca; o ouvido completa o grave),
  *    ataque mais claro, notas mais niveladas e o filtro do instrumento mais aberto, na medida da régua.
  * Tudo é refeito em cerca de 1 s quando a regulagem muda. */
@@ -63,23 +62,24 @@
   // válvula: o lado positivo satura mais macio que o negativo (harmônicos pares, som "quente")
   function clip(y, k) { for (let i = 0; i < y.length; i++) { const v = y[i] * k; y[i] = v >= 0 ? Math.tanh(v) : Math.tanh(v * 1.25) / 1.12; } return y; }
 
-  /* ---------- guitarra: mais saturação por cima da gravação distorcida original + timbre ---------- */
+  /* ---------- guitarra: amplificador de 2 estágios por cima da gravação distorcida original + timbre ---------- */
   function gtrFx(x, sr, o) {
     const a = Math.max(0, Math.min(100, o.gain == null ? 0 : +o.gain)) / 100;
     if (a > 0) {
       let y = up(x); const srs = sr * OS;
-      // empurra os médios para a válvula (como um pedal de overdrive na frente do amp) e corta o grave embolado
-      filt(y, srs, [['hp', 90, 0.7], ['peak', 850, 0.7, 5 * a]]);
+      // pedal na frente: aperta o grave (som "seco", sem embolar) e empurra os médios para dentro da válvula
+      filt(y, srs, [['hp', 90 + 160 * a, 0.7], ['peak', 800, 0.8, 9 * a]]);
       let pk = 1e-9; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i]));
-      const k = (1 + 8 * Math.pow(a, 1.6)) / pk;                        // 0 → nada; 35 → um pouco mais; 100 → bem saturado
-      clip(y, k);
-      filt(y, srs, [['lp', 7500, 0.7]]);                                 // tira o chiado novo da saturação
+      clip(y, (1 + 30 * Math.pow(a, 1.3)) / pk);                        // 1º estágio: 50% já satura forte; 100% = muito pesado
+      filt(y, srs, [['hp', 70, 0.7], ['lp', 9000, 0.7]]);
+      clip(y, 1 + 3 * a);                                                // 2º estágio: comprime e segura a nota (sustain)
       y = down(y);
-      // como um pedal: quanto mais ganho, mais médio e mais "mordida" (2–3 kHz) — é o que faz a guitarra aparecer na música
-      filt(y, sr, [['peak', 850, 0.7, -2 * a], ['peak', 2400, 1.0, 2.5 * a]]);
+      // caixa do amp: tira o chiado da saturação, um "vale" nos médios-graves e a mordida em 2,5 kHz
+      filt(y, sr, [['lp', 7200 - 2400 * a, 0.7], ['peak', 420, 0.9, -4 * a], ['peak', 2500, 1.0, 4 * a], ['peak', 120, 0.9, 3 * a]]);
       x = y;
     }
-    return filt(x, sr, [['lowshelf', 140, 0.7, +o.low || 0], ['peak', 900, 0.8, +o.mid || 0], ['highshelf', 3000, 0.7, +o.high || 0]]);
+    // timbre (±12 dB), nas faixas em que a guitarra distorcida tem som: corpo (150 Hz), médio (750 Hz) e brilho (acima de 2,8 kHz)
+    return filt(x, sr, [['peak', 150, 0.8, +o.low || 0], ['peak', 750, 0.8, +o.mid || 0], ['highshelf', 2800, 0.7, +o.high || 0]]);
   }
 
   /* ---------- baixo em destaque ---------- */
@@ -188,15 +188,15 @@
   }
 
   /* ---------- montagem ---------- */
-  // Realista: régua no zero = original (nada a trocar). Leve: ligar já troca pela guitarra gravada.
-  const gtrActive = (o, bank) => !!o.gtr && (bank === 'lite' || +o.gain > 0 || !!+o.low || !!+o.mid || !!+o.high);
+  // régua no zero = original (nada a trocar)
+  const gtrActive = o => !!o.gtr && (+o.gain > 0 || !!+o.low || !!+o.mid || !!+o.high);
   const bassActive = o => !!o.bass && +o.boost > 0;
   /** packs: { gtr: bytes (amp-gtr.bin), bass: bytes (amp-bass-<banco>.bin) } (só os necessários)
       opts: { gtr, bass, gain, low, mid, high, boost }; bank: 'lite' | 'real'
       → Uint8Array (SF2), ou null quando não há nada a trocar (o som é o do banco). */
   function build(packs, opts, bank) {
     opts = opts || {};
-    const G = gtrActive(opts, bank), B = bassActive(opts);
+    const G = gtrActive(opts), B = bassActive(opts);
     if (!G && !B) return null;
     const outS = [], outI = [], outP = [];
     let src = null, mapS = null, mapI = null;
