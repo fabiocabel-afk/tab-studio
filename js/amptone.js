@@ -1,13 +1,14 @@
 /* Tab Studio — amplificador das guitarras e baixo em destaque.
  * O tocador mistura todos os instrumentos antes de sair, então não dá para pôr um amplificador "no cabo" de uma
  * trilha só. Em vez disso o app monta, no próprio aparelho, um pequeno banco de sons extra que é carregado por cima
- * do banco escolhido (Leve ou Realista) e substitui só estes instrumentos:
- *  - Guitarras com amplificador: a guitarra limpa (gravações do GeneralUser GS) passa por pedal + amplificador
- *    (2 estágios de válvula, com sobreamostragem para não chiar) + caixa 4x12 e vira o "Overdrive" (programa 29,
- *    crunch) e a "Distorção" (programa 30, alto ganho). Regulagem: ganho, grave, médio e agudo.
- *  - Baixo em destaque: o baixo ganha harmônicos (a parte que alto-falante pequeno toca; o ouvido completa o grave),
- *    ataque mais claro e notas mais niveladas. Regulagem: quanto ele se destaca.
- * A matéria-prima vem de soundfont/amp-src.bin (PCM das gravações originais + a estrutura dos instrumentos).
+ * do banco escolhido (Leve ou Realista) e substitui só estes instrumentos. A matéria-prima são as próprias gravações
+ * dos bancos (soundfont/amp-*.bin): com a régua no zero o som é o original, e cada régua só acrescenta.
+ *  - Guitarras com amplificador (overdrive 29 e distorção 30): gravações reais de guitarra distorcida (as do
+ *    Realista — o Leve não tem guitarra gravada, só um ciclo de onda repetido) + mais saturação (válvula, com
+ *    sobreamostragem para não chiar) e grave/médio/agudo. No Realista, tudo no zero = som original; no Leve, ligar
+ *    já troca pela gravação real.
+ *  - Baixo em destaque (32–37): harmônicos (a parte que alto-falante pequeno toca; o ouvido completa o grave),
+ *    ataque mais claro, notas mais niveladas e o filtro do instrumento mais aberto, na medida da régua.
  * Tudo é refeito em cerca de 1 s quando a regulagem muda. */
 (function (root) {
   'use strict';
@@ -62,24 +63,23 @@
   // válvula: o lado positivo satura mais macio que o negativo (harmônicos pares, som "quente")
   function clip(y, k) { for (let i = 0; i < y.length; i++) { const v = y[i] * k; y[i] = v >= 0 ? Math.tanh(v) : Math.tanh(v * 1.25) / 1.12; } return y; }
 
-  /* ---------- guitarra: pedal + amp + caixa ---------- */
-  const AMPS = {
-    od: { pre: [['hp', 180, 0.7], ['peak', 750, 0.8, 6]], g1: 9, g2: 2.2, tone: [['peak', 120, 0.9, 1.5], ['peak', 800, 0.8, 2], ['highshelf', 3000, 0.7, 1]] },
-    ds: { pre: [['hp', 140, 0.7], ['peak', 900, 0.7, 7], ['lp', 6000, 0.7]], g1: 40, g2: 4.5, tone: [['peak', 90, 0.9, 3], ['peak', 500, 0.8, -4.5], ['peak', 1800, 1.0, 2], ['highshelf', 3500, 0.7, 2]] }
-  };
-  function cab(x, sr) {
-    return filt(x, sr, [['hp', 75, 0.8], ['peak', 110, 1.2, 3.5], ['peak', 400, 1.0, -3], ['peak', 1600, 1.4, 1.5], ['peak', 2600, 2.0, 3.0], ['lp', 5200, 0.9], ['lp', 6200, 0.7], ['peak', 8000, 2, -8]]);
-  }
-  function amp(x, sr, kind, o) {
-    const P = AMPS[kind], g = Math.pow(2, ((o.gain == null ? 50 : o.gain) - 50) / 25);  // ganho: 0 = 1/4, 50 = normal, 100 = 4x
-    let y = up(x); const srs = sr * OS;
-    filt(y, srs, P.pre); clip(y, P.g1 * g);
-    filt(y, srs, [['hp', 60, 0.7], ['lp', 9000, 0.7]]);
-    clip(y, P.g2 * Math.sqrt(g));
-    y = down(y);
-    filt(y, sr, P.tone);
-    filt(y, sr, [['lowshelf', 120, 0.7, +o.low || 0], ['peak', 750, 0.8, +o.mid || 0], ['highshelf', 2800, 0.7, +o.high || 0]]);
-    return cab(y, sr);
+  /* ---------- guitarra: mais saturação por cima da gravação distorcida original + timbre ---------- */
+  function gtrFx(x, sr, o) {
+    const a = Math.max(0, Math.min(100, o.gain == null ? 0 : +o.gain)) / 100;
+    if (a > 0) {
+      let y = up(x); const srs = sr * OS;
+      // empurra os médios para a válvula (como um pedal de overdrive na frente do amp) e corta o grave embolado
+      filt(y, srs, [['hp', 90, 0.7], ['peak', 850, 0.7, 5 * a]]);
+      let pk = 1e-9; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i]));
+      const k = (1 + 8 * Math.pow(a, 1.6)) / pk;                        // 0 → nada; 35 → um pouco mais; 100 → bem saturado
+      clip(y, k);
+      filt(y, srs, [['lp', 7500, 0.7]]);                                 // tira o chiado novo da saturação
+      y = down(y);
+      // como um pedal: quanto mais ganho, mais médio e mais "mordida" (2–3 kHz) — é o que faz a guitarra aparecer na música
+      filt(y, sr, [['peak', 850, 0.7, -2 * a], ['peak', 2400, 1.0, 2.5 * a]]);
+      x = y;
+    }
+    return filt(x, sr, [['lowshelf', 140, 0.7, +o.low || 0], ['peak', 900, 0.8, +o.mid || 0], ['highshelf', 3000, 0.7, +o.high || 0]]);
   }
 
   /* ---------- baixo em destaque ---------- */
@@ -89,7 +89,8 @@
     return x;
   }
   function bass(x, sr, o) {
-    const d = (o.boost == null ? 60 : o.boost) / 60;                  // 60 = regulagem padrão
+    const d = Math.max(0, Math.min(100, o.boost == null ? 0 : +o.boost)) / 100;   // 0 = original
+    if (d <= 0) return x;
     filt(x, sr, [['hp', 32, 0.7]]);
     const low = filt(Float64Array.from(x), sr, [['lp', 220, 0.7], ['lp', 220, 0.7]]);
     let y = up(low);
@@ -99,8 +100,8 @@
     let pk = 1e-9; for (let i = 0; i < x.length; i++) pk = Math.max(pk, Math.abs(x[i]));
     const mix = 0.55 * d * pk;
     for (let i = 0; i < x.length; i++) x[i] += (y[i] || 0) * mix;
-    filt(x, sr, [['peak', 900, 1.1, 4.5 * d], ['peak', 2500, 1.4, 3 * d], ['lowshelf', 90, 0.7, -2 * Math.min(1, d)]]);
-    return compress(x, sr, 0.25, 1 + 2.5 * Math.min(1.4, d), 0.004, 0.12);
+    filt(x, sr, [['peak', 900, 1.1, 4.5 * d], ['peak', 2500, 1.4, 3 * d], ['lowshelf', 90, 0.7, -2 * d]]);
+    return compress(x, sr, 0.25, 1 + 2.5 * d, 0.004, 0.12);
   }
 
   /* ---------- loop sem estalo: estende o loop, processa e usa uma repetição já "assentada" ---------- */
@@ -114,12 +115,11 @@
     const y = fn(ext), k = reps - 2, a = le + (k - 1) * L, b = le + k * L;
     return { y: y.subarray(0, Math.min(y.length, b + 64)), ls: a, le: b };
   }
-  // volume parecido entre gravações e entre regulagens (o ganho não "aumenta o volume", só a saturação)
-  function level(y, sr, target) {
-    const n = Math.min(y.length, Math.round(sr * 0.6)); let e = 0, pk = 1e-9;
-    for (let i = 0; i < n; i++) e += y[i] * y[i];
-    for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i]));
-    const g = Math.min(target / (Math.sqrt(e / Math.max(1, n)) + 1e-9), 0.97 / pk);
+  // mesmo volume da gravação original (a régua muda o timbre, não o volume; o volume extra do baixo vem do mixer)
+  function rmsHead(y, sr) { const n = Math.min(y.length, Math.round(sr * 0.6)); let e = 0; for (let i = 0; i < n; i++) e += y[i] * y[i]; return Math.sqrt(e / Math.max(1, n)); }
+  function match(y, sr, ref) {
+    let pk = 1e-9; for (let i = 0; i < y.length; i++) pk = Math.max(pk, Math.abs(y[i]));
+    const g = Math.min(ref / (rmsHead(y, sr) + 1e-12), 0.99 / pk);
     for (let i = 0; i < y.length; i++) y[i] *= g;
     return y;
   }
@@ -127,7 +127,7 @@
   /* ---------- leitura do banco-fonte ---------- */
   function readSrc(u8) {
     const tag = String.fromCharCode.apply(null, u8.subarray(0, 6));
-    if (tag !== 'TSAMP1') throw new Error('arquivo do amplificador inválido');
+    if (tag !== 'TSAMP2') throw new Error('arquivo do amplificador inválido');
     const n = new DataView(u8.buffer, u8.byteOffset + 6, 4).getUint32(0, true);
     const meta = JSON.parse(new TextDecoder().decode(u8.subarray(10, 10 + n)));
     const base = u8.byteOffset + 10 + n;
@@ -149,7 +149,7 @@
       so += (s.pcm.length + 46) * 2;
       const o = i * 46; shdr.set(str(s.name, 20), o);
       shv.setUint32(o + 20, st, true); shv.setUint32(o + 24, st + s.pcm.length, true); shv.setUint32(o + 28, st + s.ls, true); shv.setUint32(o + 32, st + s.le, true);
-      shv.setUint32(o + 36, s.rate, true); shdr[o + 40] = s.key; shv.setInt8(o + 41, s.corr); shv.setUint16(o + 42, 0, true); shv.setUint16(o + 44, 1, true);
+      shv.setUint32(o + 36, s.rate, true); shdr[o + 40] = s.key; shv.setInt8(o + 41, s.corr); shv.setUint16(o + 42, s.link >= 0 ? s.link : 0, true); shv.setUint16(o + 44, s.link >= 0 ? s.typ : 1, true);
     });
     shdr.set(str('EOS', 20), samples.length * 46);
     function zones(list) {      // list: [zones]; zone = [gens, mods]
@@ -188,46 +188,52 @@
   }
 
   /* ---------- montagem ---------- */
-  const GTR_TARGET = 0.22, BASS_TARGET = 0.2;
-  /** opts: { gtr, bass, gain, low, mid, high, boost, attG } → Uint8Array (SF2) ou null se nada ligado */
-  function build(srcBytes, opts) {
+  // Realista: régua no zero = original (nada a trocar). Leve: ligar já troca pela guitarra gravada.
+  const gtrActive = (o, bank) => !!o.gtr && (bank === 'lite' || +o.gain > 0 || !!+o.low || !!+o.mid || !!+o.high);
+  const bassActive = o => !!o.bass && +o.boost > 0;
+  /** packs: { gtr: bytes (amp-gtr.bin), bass: bytes (amp-bass-<banco>.bin) } (só os necessários)
+      opts: { gtr, bass, gain, low, mid, high, boost }; bank: 'lite' | 'real'
+      → Uint8Array (SF2), ou null quando não há nada a trocar (o som é o do banco). */
+  function build(packs, opts, bank) {
     opts = opts || {};
-    if (!opts.gtr && !opts.bass) return null;
-    const src = readSrc(srcBytes);
+    const G = gtrActive(opts, bank), B = bassActive(opts);
+    if (!G && !B) return null;
     const outS = [], outI = [], outP = [];
-    const cacheS = new Map(), cacheI = new Map();
+    let src = null, mapS = null, mapI = null;
     const pcmOf = s => { const d = new Float64Array(s.len); for (let i = 0; i < s.len; i++) d[i] = src.pcm[s.off + i] / 32768; return d; };
-    function sample(idx, tag, fn, target) {
-      const key = idx + tag; if (cacheS.has(key)) return cacheS.get(key);
-      const s = src.samples[idx], r = looped(pcmOf(s), s, x => fn(x, s.rate));
-      level(r.y, s.rate, target);
+    function sample(idx, tag, fn) {
+      const key = idx + tag; if (mapS.has(key)) return mapS.get(key);
+      const s = src.samples[idx], orig = pcmOf(s), ref = rmsHead(orig, s.rate);
+      const r = looped(orig, s, x => fn(x, s.rate));
+      match(r.y, s.rate, ref);
       const pcm = new Int16Array(r.y.length); for (let i = 0; i < pcm.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(r.y[i] * 32767)));
-      outS.push({ name: (s.name.slice(0, 14) + '-' + tag).slice(0, 19), rate: s.rate, key: s.key, corr: s.corr, ls: r.ls, le: r.le, pcm });
-      cacheS.set(key, outS.length - 1); return outS.length - 1;
+      outS.push({ name: (s.name.slice(0, 14) + '-' + tag).slice(0, 19), rate: s.rate, key: s.key, corr: s.corr, ls: r.ls, le: r.le, pcm, typ: s.typ, srcLink: s.link, tag });
+      mapS.set(key, outS.length - 1); return outS.length - 1;
     }
-    function inst(ii, tag, fn, target) {
-      const key = ii + tag; if (cacheI.has(key)) return cacheI.get(key);
+    function inst(ii, tag, fn, gen) {
+      const key = ii + tag; if (mapI.has(key)) return mapI.get(key);
       const I = src.insts[ii];
-      outI.push({ name: (I.name.slice(0, 14) + '-' + tag).slice(0, 19), zones: I.zones.map(([g, m]) => [g.map(([o, a]) => [o, o === 53 ? sample(a, tag, fn, target) : a]), m]) });
-      cacheI.set(key, outI.length - 1); return outI.length - 1;
+      outI.push({ name: (I.name.slice(0, 14) + '-' + tag).slice(0, 19), zones: I.zones.map(([g, m]) => [g.map(([o, a]) => [o, o === 53 ? sample(a, tag, fn) : gen ? gen(o, a) : a]), m]) });
+      mapI.set(key, outI.length - 1); return outI.length - 1;
     }
-    function preset(srcProg, prog, name, tag, fn, target, att) {
-      const P = src.presets.find(p => p.prog === srcProg); if (!P) return;
-      const zones = P.zones.map(([g, m]) => {
-        const g2 = g.filter(([o]) => o !== 48).map(([o, a]) => [o, o === 41 ? inst(a, tag, fn, target) : a]);
-        // atenuação da zona (casa o volume com o banco escolhido); vai antes do gerador de instrumento (regra do SF2)
-        const old = g.find(([o]) => o === 48), tot = (att || 0) + (old ? old[1] : 0);
-        if (g2.some(([o]) => o === 41) && tot > 0) { const at = g2.findIndex(([o]) => o === 41); g2.splice(at, 0, [48, Math.max(0, Math.min(1440, Math.round(tot)))]); }
-        return [g2, m];
-      });
-      outP.push({ name, prog, zones });
+    function preset(P, tag, fn, gen) {
+      outP.push({ name: P.name.slice(0, 16) + ' +', prog: P.prog, zones: P.zones.map(([g, m]) => [g.map(([o, a]) => [o, o === 41 ? inst(a, tag, fn, gen) : a]), m]) });
     }
-    if (opts.gtr) {
-      preset(27, 29, 'Overdrive (amp)', 'od', (x, sr) => amp(x, sr, 'od', opts), GTR_TARGET, opts.attG || 0);
-      preset(27, 30, 'Distorcao (amp)', 'ds', (x, sr) => amp(x, sr, 'ds', opts), GTR_TARGET, opts.attG || 0);
+    // cada pacote tem a sua numeração de amostras/instrumentos: processa um de cada vez
+    function each(bytes, fn) {
+      src = readSrc(bytes); mapS = new Map(); mapI = new Map(); const s0 = outS.length;
+      for (const P of src.presets) fn(P);
+      // par estéreo: aponta para a amostra processada do outro lado (do mesmo pacote)
+      for (const s of outS.slice(s0)) { const j = s.srcLink >= 0 ? mapS.get(s.srcLink + s.tag) : undefined; s.link = j === undefined ? -1 : j; if (s.link < 0) s.typ = 1; }
     }
-    if (opts.bass) for (let p = 32; p <= 37; p++) preset(p, p, 'Baixo ' + p + ' +', 'bb', (x, sr) => bass(x, sr, opts), BASS_TARGET, 0);
+    if (G) { if (!packs.gtr) throw new Error('faltou o pacote das guitarras'); each(packs.gtr, P => { if (P.prog === 29 || P.prog === 30) preset(P, 'g', (x, sr) => gtrFx(x, sr, opts)); }); }
+    if (B) {
+      if (!packs.bass) throw new Error('faltou o pacote dos baixos');
+      const d = Math.min(100, +opts.boost) / 100;
+      // abre o filtro do instrumento (deixa passar os harmônicos), na medida da régua
+      each(packs.bass, P => { if (P.prog >= 32 && P.prog <= 37) preset(P, 'b', (x, sr) => bass(x, sr, opts), (o, a) => o === 8 ? Math.min(13500, a + Math.round(2400 * d)) : a); });
+    }
     return writeSf2('TabStudio amp', outP, outI, outS);
   }
-  root.TabAmp = { build, _amp: amp, _bass: bass };
+  root.TabAmp = { build, gtrActive, bassActive, _gtr: gtrFx, _bass: bass };
 })(typeof window !== 'undefined' ? window : globalThis);

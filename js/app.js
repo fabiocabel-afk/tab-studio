@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.25.0';
+  const APP_VERSION = '2.26.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -232,39 +232,58 @@
   }
   // ajuste por instrumento aplicado ao banco (sem ajuste = o próprio arquivo)
   function instTone() { const t = prefs.tone || {}; const o = {}; ['dist', 'clean', 'bass', 'keys', 'kick', 'cym'].forEach(k => { o[k] = +t[k] || 0; }); return o; }
-  /* amplificador das guitarras e baixo em destaque (js/amptone.js): um banco extra montado no aparelho e
-     carregado por cima do banco escolhido. Volume casado com cada banco (medido: Leve e Realista soam diferentes). */
-  const AMP_DEF = { gtr: false, bass: false, gain: 50, low: 0, mid: 0, high: 0, boost: 60 };
-  const AMP_CAL = { lite: { gAtt: 39, bassDb: 7.9 }, real: { gAtt: 133, bassDb: 5.5 } };   // medido (e2e53): guitarra no mesmo volume da original; baixo igual + destaque
+  /* amplificador das guitarras e baixo em destaque (js/amptone.js): um banco extra montado no aparelho, a partir das
+     próprias gravações do banco escolhido, e carregado por cima dele. Régua no zero = som original (nem monta). */
+  const AMP_DEF = { gtr: false, bass: false, gain: 35, low: 0, mid: 0, high: 0, boost: 50 };
+  const AMP_BASS_MAX_DB = 6;          // volume extra do baixo com a régua no 100%
+  // a guitarra gravada (do Realista) é mais baixa que a do Leve: no Leve a trilha sobe para ficar no mesmo volume (medido)
+  const AMP_GTR_LITE_DB = 9.4;
   function ampPrefs() { const a = Object.assign({}, AMP_DEF, prefs.amp || {}); a.gtr = !!a.gtr; a.bass = !!a.bass; return a; }
-  const ampOn = () => { const a = ampPrefs(); return a.gtr || a.bass; };
-  function ampKey() { const a = ampPrefs(); if (!a.gtr && !a.bass) return ''; return JSON.stringify([a.gtr ? [a.gain, a.low, a.mid, a.high] : 0, a.bass ? a.boost : 0]); }
-  function ampSrc() {
-    if (SOUND.ampSrc) return SOUND.ampSrc;
+  const ampBankOf = () => (prefs.sound === 'real' ? 'real' : 'lite');
+  function ampActive(which) { const a = ampPrefs(), T = window.TabAmp; return !!T && (T.gtrActive(a, which || ampBankOf()) || T.bassActive(a)); }
+  const ampOn = () => ampActive();
+  function ampKey() {
+    const T = window.TabAmp; if (!T) return '';
+    const a = ampPrefs(), w = ampBankOf();
+    if (!T.gtrActive(a, w) && !T.bassActive(a)) return '';
+    return JSON.stringify([T.gtrActive(a, w) ? [a.gain, a.low, a.mid, a.high] : 0, T.bassActive(a) ? a.boost : 0]);
+  }
+  const ampSrcs = {};
+  function ampSrc(name) {                     // 'gtr' | 'bass-lite' | 'bass-real'
+    if (ampSrcs[name]) return ampSrcs[name];
+    const W = name.replace(/-/g, '_').toUpperCase(), SRC = window['TABSTUDIO_AMP_' + W + '_SRC'];
     const emb = () => new Promise((ok, no) => {
-      if (window.TABSTUDIO_AMP_B64) return ok();
-      const sc = document.createElement('script'); sc.src = window.TABSTUDIO_AMP_SRC; sc.onload = ok; sc.onerror = () => no(new Error('não foi possível baixar o amplificador')); document.head.appendChild(sc);
-    }).then(() => Uint8Array.from(atob(window.TABSTUDIO_AMP_B64), c => c.charCodeAt(0)));
-    SOUND.ampSrc = (window.TABSTUDIO_AMP_SRC ? emb() : fetch(new URL('soundfont/amp-src.bin', location.href).href).then(r => { if (!r.ok) throw new Error('o servidor respondeu ' + r.status); return r.arrayBuffer(); }).then(b => new Uint8Array(b)))
-      .catch(e => { SOUND.ampSrc = null; throw e; });
-    return SOUND.ampSrc;
+      if (window['TABSTUDIO_AMP_' + W + '_B64']) return ok();
+      const sc = document.createElement('script'); sc.src = SRC; sc.onload = ok; sc.onerror = () => no(new Error('não foi possível baixar o amplificador')); document.head.appendChild(sc);
+    }).then(() => Uint8Array.from(atob(window['TABSTUDIO_AMP_' + W + '_B64']), c => c.charCodeAt(0)));
+    ampSrcs[name] = (SRC ? emb() : fetch(new URL('soundfont/amp-' + name + '.bin', location.href).href).then(r => { if (!r.ok) throw new Error('o servidor respondeu ' + r.status); return r.arrayBuffer(); }).then(b => new Uint8Array(b)))
+      .catch(e => { ampSrcs[name] = null; throw e; });
+    return ampSrcs[name];
   }
   async function ampBank(which) {
-    if (!ampOn() || !window.TabAmp) return null;
-    const a = ampPrefs(), cal = AMP_CAL[which] || AMP_CAL.lite;
-    const b = window.TabAmp.build(await ampSrc(), Object.assign({}, a, { attG: cal.gAtt }));
+    const T = window.TabAmp, a = ampPrefs();
+    if (!T || (!T.gtrActive(a, which) && !T.bassActive(a))) return null;
+    const packs = {};
+    if (T.gtrActive(a, which)) packs.gtr = await ampSrc('gtr');
+    if (T.bassActive(a)) packs.bass = await ampSrc('bass-' + which);
+    const b = T.build(packs, a, which);
     return b ? toned(b) : null;          // "Abafar" por instrumento também vale para o som novo
   }
-  // volume da trilha de baixo com o "Baixo em destaque" (substitui a correção do baixo do Realista)
-  function ampBassOn(t) { const pg = t.playbackInfo.program; return SOUND.ampLive && SOUND.ampLive.bass && !t.staves[0].isPercussion && pg >= 32 && pg <= 37; }
-  function ampBassGain() { const a = SOUND.ampLive || AMP_DEF, cal = AMP_CAL[SOUND.cur] || AMP_CAL.lite; return Math.pow(10, (cal.bassDb + 6 * (a.boost / 60)) / 20); }
-  const ampMixKey = () => SOUND.ampLive ? (SOUND.ampLive.bass ? 'b' + SOUND.ampLive.boost : '') : '';
+  // volume extra por trilha: baixo em destaque (0% = nada; 100% = +6 dB) e, no Leve, a guitarra gravada
+  function ampTrackGain(t) {
+    const a = SOUND.ampLive, T = window.TabAmp; if (!a || !T || t.staves[0].isPercussion) return null;
+    const pg = t.playbackInfo.program;
+    if (pg >= 32 && pg <= 37 && T.bassActive(a)) return bankGain(t) * Math.pow(10, AMP_BASS_MAX_DB * (a.boost / 100) / 20);
+    if ((pg === 29 || pg === 30) && SOUND.cur === 'lite' && T.gtrActive(a, 'lite')) return Math.pow(10, AMP_GTR_LITE_DB / 20);
+    return null;
+  }
+  const ampMixKey = () => { const a = SOUND.ampLive; return a ? [SOUND.cur, a.gtr, a.bass, a.boost].join('/') : ''; };
   const toneKey = () => JSON.stringify(instTone()) + '|' + ampKey();
   function toned(bytes) { try { return window.TabSfEdit ? window.TabSfEdit.apply(bytes, instTone()) : bytes; } catch (e) { console.error(e); return bytes; } }
   async function loadSf(bytes, which, why) {
     const seq = ++SOUND.seq;
     let extra = null;
-    if (ampOn()) {
+    if (ampActive(which)) {
       const bz = $('ampBusy'); if (bz) bz.textContent = 'preparando…';
       try { extra = await ampBank(which); }
       catch (e) { console.error(e); toast('Não foi possível preparar o amplificador: ' + (e.message || e) + '. Segue com o som normal.', 'err', 6000); extra = null; const ab = $('ampBusy'); if (ab) ab.textContent = ''; }
@@ -1270,7 +1289,7 @@
   function focusGain(t) { const db = focusDb(); return db && S.score && S.score.tracks.length > 1 && t.index === S.primary ? Math.pow(10, db / 20) : 1; }
   // o baixo do banco Realista é gravado bem mais baixo que os outros instrumentos: corrige só no tocar (o Mixer não muda)
   function bankGain(t) { const pg = t.playbackInfo.program; return bankReal() && !t.staves[0].isPercussion && pg >= 32 && pg <= 39 ? Math.pow(10, REAL_BASS_DB / 20) : 1; }
-  function trackVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * (ampBassOn(t) ? ampBassGain() : bankGain(t)); }
+  function trackVol(t) { const m = S.mix[t.index]; return (m ? m.vol : 1) * focusGain(t) * (ampTrackGain(t) ?? bankGain(t)); }
   function applyMix() {
     if (!S.score) return;
     for (const t of S.score.tracks) { const m = S.mix[t.index]; if (m) { api.changeTrackMute([t], m.mute); api.changeTrackSolo([t], m.solo); } }
