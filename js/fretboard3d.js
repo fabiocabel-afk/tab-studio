@@ -3,7 +3,7 @@
  * balança a corda no vibrato e estica lateralmente no bend. */
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import { careGL } from './glcare.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_FRETS } from './bass3d.js';
@@ -122,8 +122,7 @@ export class Fretboard3D {
 
     const sc = this.scene = new THREE.Scene();
     this.stage = new Stage3D(sc, { light: this.opts.light });      // fundo (claro/escuro) e luzes de fundo
-    // reflexos para metais (ponte, knobs, captadores) brilharem
-    try { const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.55; pm.dispose(); } catch (e) { /* sem reflexos */ }
+    careGL(this, 0.55);   // reflexos para os metais (e refeitos se a placa de vídeo for liberada)
     sc.fog = new THREE.Fog(this.stage.color, 140, 260);
 
     this.camera = new THREE.PerspectiveCamera(32, 2, 0.5, 600);

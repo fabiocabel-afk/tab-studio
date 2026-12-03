@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import { careGL } from './glcare.js';
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
 const KW = 2.35, KL = 14, BL = 9;
@@ -27,8 +27,7 @@ export class Keyboard3D {
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5)); r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.25;
     const sc = this.scene = new THREE.Scene(); this.stage = new Stage3D(sc, { light: (opts || {}).light });
-    // reflexos para metais (ponte, knobs, captadores) brilharem
-    try { const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; sc.environmentIntensity = 0.55; pm.dispose(); } catch (e) { /* sem reflexos */ }
+    careGL(this, 0.55);   // reflexos para os metais (e refeitos se a placa de vídeo for liberada)
     this.camera = new THREE.PerspectiveCamera(32, 2, 0.5, 800);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.49;

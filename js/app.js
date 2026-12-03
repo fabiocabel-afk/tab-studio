@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.23.0';
+  const APP_VERSION = '2.24.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -786,6 +786,7 @@
     else { Wake.release(); $('plStatus').textContent = S.playerReady ? 'Pausado' : $('plStatus').textContent; }
     if (S.fb) { syncVizClock(); if (!S.playing) { S.fb.stopAll(); show3dIdle(); } }
     S.fxBar = -1; Object.values(S.viz || {}).forEach(i => { if (i.stage) { i.stage.setPlaying(S.playing); i.dirty = true; } });
+    if (S.playing) heal3d('play');
   });
   // fim da música: garante que a tela volta a apagar sozinha
   api.playerFinished.on(() => { setTimeout(() => { if (!S.playing) Wake.release(); }, 100); if (Rep) Rep.onFinished(); });
@@ -1922,13 +1923,38 @@
     if (keep) S.vizRecent = [keep].concat(S.vizRecent.filter(k => k !== keep)).slice(0, 2); else S.vizRecent = [];
     for (const k of Object.keys(S.viz)) {
       if (S.vizRecent.includes(k) || !k.endsWith('3d')) continue;
-      const inst = S.viz[k];
-      try { inst.dispose(); if (inst.renderer) inst.renderer.forceContextLoss(); } catch (e) { /* segue */ }
-      const old = $(VIZ_MODS[k].canvas), fresh = old.cloneNode(false); fresh.hidden = true; old.replaceWith(fresh);
-      delete S.viz[k]; S.vizLoading[k] = null;
-      if (S.fb === inst) S.fb = null;
+      dropViz(k);
     }
   }
+  function dropViz(k) {
+    const inst = S.viz[k]; if (!inst) return;
+    try { inst.dispose(); if (inst.renderer && !glIsLost(inst)) inst.renderer.forceContextLoss(); } catch (e) { /* segue */ }
+    const old = $(VIZ_MODS[k].canvas), fresh = old.cloneNode(false); fresh.hidden = old.hidden; old.replaceWith(fresh);
+    delete S.viz[k]; S.vizLoading[k] = null;
+    if (S.fb === inst) S.fb = null;
+    if (window.__viz === inst) window.__viz = null;
+  }
+  /* volta do segundo plano / play: se o sistema tomou a placa de vídeo e não devolveu, recria a tela 3D.
+     (Se devolveu, o próprio 3D já refez os reflexos — ver glcare.js.) */
+  let healTimer = 0;
+  function glIsLost(inst) {
+    try { return !!(inst && inst.renderer && (inst.glLost || inst.renderer.getContext().isContextLost())); } catch (e) { return true; }
+  }
+  function heal3d(why) {
+    clearTimeout(healTimer);
+    const lost = () => Object.keys(S.viz || {}).filter(k => k.endsWith('3d') && glIsLost(S.viz[k]));
+    if (!lost().length) return;
+    // dá um tempinho para o navegador devolver sozinho (o normal); se não devolver, recria
+    healTimer = setTimeout(() => {
+      const ks = lost(); if (!ks.length) return;
+      S.healCount = (S.healCount || 0) + 1;
+      ks.forEach(dropViz);
+      if (ks.includes(S.vizMode) && S.vizMode) sync3d();
+    }, why === 'test' ? 50 : 1200);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') heal3d('visible'); });
+  window.addEventListener('pageshow', () => heal3d('pageshow'));
+  window.addEventListener('focus', () => heal3d('focus'));
   function ensureViz(mode) {
     if (S.viz[mode]) return Promise.resolve(S.viz[mode]);
     if (!S.vizLoading[mode]) {
@@ -2797,7 +2823,7 @@
   checkDraft();
 
   // ganchos para testes automatizados
-  window.TabStudio = { backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
+  window.TabStudio = { heal3d, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
     loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
