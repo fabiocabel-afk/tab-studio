@@ -261,3 +261,4 @@
 #edm .bs .bmq button { width: 38px; height: 34px; border-radius: 10px; background: var(--panel2); color: var(--txt); border: 1px solid var(--line); font-size: 18px; }
 #edm .bs .bmq b { min-width: 26px; text-align: center; color: var(--txt); font-size: 16px; }
 #edm .c5 #barBtn { white-space: nowrap; }
+#edm .octrow button:disabled { opacity: .35; }

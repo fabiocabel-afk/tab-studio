@@ -1058,7 +1058,7 @@
       if (S.kb === 'frets') {
         if (!stringed()) { k.innerHTML = `<div class="warn">${tr.kind === 'drum' ? 'A bateria não tem casas. Use o teclado <b>Bateria</b>.' : 'Este instrumento não tem casas. Use o teclado <b>Piano</b>.'}</div>`; return; }
         const open = tr.tuning[S.c.s], cur = beat().notes.find(n => n.s === S.c.s);
-        let h = `<div class="kinfo"><span>Corda ${S.c.s + 1} (${CIF[open % 12]})</span>${cur ? `<span>· marcada: <b>casa ${cur.f}</b> (${nameOf(open + cur.f)})</span>` : '<span>· vazia</span>'}</div><div class="frets">`;
+        let h = `<div class="kinfo octrow"><button data-str="-1" aria-label="corda anterior"${S.c.s <= 0 ? ' disabled' : ''}>◀</button><span>Corda ${S.c.s + 1} (${CIF[open % 12]})</span><button data-str="1" aria-label="próxima corda"${S.c.s >= tr.tuning.length - 1 ? ' disabled' : ''}>▶</button>${cur ? `<span>· marcada: <b>casa ${cur.f}</b> (${nameOf(open + cur.f)})</span>` : '<span>· vazia</span>'}</div><div class="frets">`;
         for (let f = 0; f <= 24; f++) { const m = open + f; h += `<button class="k ${cls(m)} ${cur && cur.f === f ? 'sel' : ''}" data-f="${f}">${f}<small>${NAMES[m % 12]}</small></button>`; }
         h += `<button class="k w" data-act="rest">pausa</button><button class="k w" data-act="del">apagar</button><button class="k" data-act="x">x</button></div>`;
         k.innerHTML = h;
@@ -1110,13 +1110,14 @@
       }
     }
     $('kbd').addEventListener('click', e => {
-      const b = e.target.closest('[data-f],[data-m],[data-p],[data-dur],[data-act],[data-fx],[data-fxv],[data-fxo],[data-oct],[data-step],[data-root],[data-ctype]'); if (!b) return;
+      const b = e.target.closest('[data-f],[data-m],[data-p],[data-dur],[data-act],[data-fx],[data-fxv],[data-fxo],[data-oct],[data-str],[data-step],[data-root],[data-ctype]'); if (!b) return;
       if (S.play) stopPlay();
       const d = b.dataset;
       if (d.f != null) return setFret(+d.f);
       if (d.m != null) return putPitch(+d.m);
       if (d.p) return toggleDrum(d.p);
       if (d.oct) { S.oct = Math.max(1, Math.min(6, S.oct + +d.oct)); return renderKbd(); }
+      if (d.str) { const tr = T(); if (!stringed()) return; const s = S.c.s + +d.str; if (s < 0 || s >= tr.tuning.length) return nope(); S.c.s = s; S.focus = 'tab'; S.move = false; const n = beat().notes.find(n => n.s === s); if (n) S.c.step = stepOf(tr, pitchOf(tr, n)); return render(); }
       if (d.step) { S.step = d.step; return render(); }
       if (d.root != null) { S.chRoot = +d.root; return renderKbd(); }
       if (d.ctype != null) { S.chType = d.ctype; return renderKbd(); }
