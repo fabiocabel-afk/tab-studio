@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.33.1';
+  const APP_VERSION = '2.33.2';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -51,10 +51,13 @@
             const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15;
             orig.call(lo, mid); orig.call(mid, hi); orig.call(hi, gain); orig.call(gain, lim); orig.call(lim, ctx.destination);
             ch = { lo, mid, hi, gain, lim }; EQ.nodes.set(ctx, ch); EQ.all.push(ch);
-            EQ.last = { ctx, input: lo };          // o amplificador das guitarras toca por aqui também
+            // o som do editor tem saída própria: ela também passa pelo equalizador, mas não vira a saída "principal"
+            // (antes virava, e o amplificador das guitarras ia tocar na saída do editor — a música ficava muda no tocador)
+            if (EQ.tagEditor && Date.now() - EQ.tagEditor < 10000) { EQ.tagEditor = 0; EQ.editorCtx = ctx; }
+            else EQ.last = { ctx, input: lo };     // o amplificador das guitarras toca por aqui também
             setEq();
           }
-          EQ.src = this;                           // (testes: saída crua do tocador)
+          if (ctx !== EQ.editorCtx) EQ.src = this;   // (testes: saída crua do tocador)
           return orig.call(this, ch.lo, ...rest);
         }
       } catch (e) { /* sem equalizador: segue direto */ }
@@ -1539,7 +1542,7 @@
     document.body.classList.add('medit');
     TabEditor.open(S.score, {
       at, settings: api.settings, baseJson, stage: 2, track: S.primary || 0,
-      mkPlayer: () => (api.uiFacade && api.uiFacade.createWorkerPlayer) ? api.uiFacade.createWorkerPlayer() : null, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
+      mkPlayer: () => { if (!(api.uiFacade && api.uiFacade.createWorkerPlayer)) return null; EQ.tagEditor = Date.now(); return api.uiFacade.createWorkerPlayer(); }, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
       sfUrl: new URL('soundfont/sonivox.sf3', location.href).href,
       onDone: sc => {
         document.body.classList.remove('medit');

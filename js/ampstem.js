@@ -102,6 +102,9 @@
       const c = ctx(), d = opts.dest(); if (!c || !d) return false;
       let made = false;
       for (const st of E.stems.values()) {
+        if (st.chain && st.chain.out.context !== c) {   // a saída de som mudou: refaz a ligação na saída nova
+          stopOne(st); try { st.chain.out.disconnect(); st.pan && st.pan.disconnect(); } catch (e) { /* ok */ } st.chain = null; st.buf = null;
+        }
         if (st.chain) continue;
         const buf = c.createBuffer(1, Math.max(1, st.pcm.length), SR); buf.getChannelData(0).set(st.pcm);
         const N = chain(c), pan = c.createStereoPanner();
@@ -116,7 +119,7 @@
     function stopAll() { for (const st of E.stems.values()) stopOne(st); }
     function stopOne(st) {
       if (!st.src) return;
-      const c = ctx(), t = c.currentTime;
+      const c = st.src.context || ctx(), t = c.currentTime;
       try { st.fade.gain.cancelScheduledValues(t); st.fade.gain.setValueAtTime(st.fade.gain.value, t); st.fade.gain.linearRampToValueAtTime(0, t + FADE); st.src.stop(t + FADE + 0.01); } catch (e) { /* já parou */ }
       st.src = null;
     }
