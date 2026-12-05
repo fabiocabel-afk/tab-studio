@@ -1006,13 +1006,7 @@
       const tr = T(); if (!stringed()) return nope(tr.kind === 'drum' ? 'Esta é a bateria: use o teclado Bateria' : 'Este instrumento não tem casas: use o Piano');
       const bt = beat(), n = bt.notes.find(n => n.s === S.c.s), m = tr.tuning[S.c.s] + f;
       if (n && n.f === f) { snap(); bt.notes.splice(bt.notes.indexOf(n), 1); render(); return toast('Casa ' + f + ' tirada da corda ' + (S.c.s + 1)); }
-      if (n) {   // a corda já tem outra casa: a nota nova vai para outra corda, com o mesmo som
-        if (bt.notes.some(o => o.s != null && tr.tuning[o.s] + o.f === m)) { S.c.step = stepOf(tr, m); previewBeat(tr, bt); return render(); }
-        const pos = place(tr, m, S.c.s, bt, null);
-        if (!pos) return nope('A corda ' + (S.c.s + 1) + ' já tem a casa ' + n.f + ' e essa nota não cabe em outra corda livre. Toque ' + n.f + ' de novo para tirar.');
-        const s0 = S.c.s; snap(); bt.notes.push(N(pos.s, pos.f)); S.c.s = pos.s; S.c.step = stepOf(tr, m); previewBeat(tr, bt); render();
-        return toast('A corda ' + (s0 + 1) + ' já tinha nota: somada na corda ' + (pos.s + 1) + ', casa ' + pos.f + ' (mesmo som)');
-      }
+      if (n) { snap(); n.f = f; S.c.step = stepOf(tr, m); previewBeat(tr, bt); return render(); }   // outra casa na mesma corda: troca (os efeitos da nota continuam)
       snap(); bt.notes.push(N(S.c.s, f));
       S.c.step = stepOf(tr, m); previewBeat(tr, bt); render();
     }
@@ -1606,12 +1600,12 @@
         return T_(dir, 'Seta ' + dir, txt[d.d]);
       }
       if (el.closest('#tabs') && !kbOk(d.k)) { const t0 = tipFor.base(d.k); return T_(t0.icon, t0.title + ' — indisponível aqui', kbWhy(d.k) + '. ' + t0.text); }
-      if (el.closest('#tabs')) return { frets: T_('#', 'Casas', 'Teclado de casas 0 a 24 da corda do cursor. Toque numa casa para pôr a nota; toque de novo na mesma casa para tirar. Outra casa soma mais uma nota na batida (acorde): se a corda já estiver ocupada, ela vai para outra corda com o mesmo som.'), piano: T_('𝄚', 'Piano', 'Teclado de piano em duas oitavas (◀▶ troca a oitava). Cada tecla soma uma nota na batida (acorde); tocar de novo uma nota que já está lá tira. Serve também para guitarra e baixo: a nota vai para uma corda livre.'), drums: T_('◎', 'Bateria', 'As 17 peças da bateria. Em verde, as que tocam na batida; toque para ligar/desligar.'), chords: T_('♬', 'Acordes', 'Escolha a nota e o tipo (maior, menor, com 7…). O acorde entra na batida e o nome aparece em cima da pauta.'), rhythm: T_('♩', 'Ritmo', 'Duração da batida (semibreve até fusa), ponto, tercina, pausa e nova batida.'), fx: T_('〰', 'Efeitos', 'Bend, vibrato, deixar soar, harmônico, slide, tapping, palm mute, alavanca e outros, na nota do cursor ou no trecho selecionado.') }[d.k];
+      if (el.closest('#tabs')) return { frets: T_('#', 'Casas', 'Teclado de casas 0 a 24 da corda do cursor. Toque numa casa para pôr a nota; toque de novo na mesma casa para tirar; outra casa troca a nota daquela corda. Para montar um acorde, mude de corda (▲▼) e toque as casas.'), piano: T_('𝄚', 'Piano', 'Teclado de piano em duas oitavas (◀▶ troca a oitava). Cada tecla soma uma nota na batida (acorde); tocar de novo uma nota que já está lá tira. Serve também para guitarra e baixo: a nota vai para uma corda livre.'), drums: T_('◎', 'Bateria', 'As 17 peças da bateria. Em verde, as que tocam na batida; toque para ligar/desligar.'), chords: T_('♬', 'Acordes', 'Escolha a nota e o tipo (maior, menor, com 7…). O acorde entra na batida e o nome aparece em cima da pauta.'), rhythm: T_('♩', 'Ritmo', 'Duração da batida (semibreve até fusa), ponto, tercina, pausa e nova batida.'), fx: T_('〰', 'Efeitos', 'Bend, vibrato, deixar soar, harmônico, slide, tapping, palm mute, alavanca e outros, na nota do cursor ou no trecho selecionado.') }[d.k];
       if (el.closest('#view')) return { tab: T_('Tab', 'Só tablatura', 'Mostra só os números das casas.'), both: T_('⇵', 'Tablatura e partitura', 'Mostra as duas juntas; toque em uma delas para editar ali.'), score: T_('𝄞', 'Só partitura', 'Mostra só as notas na pauta.') }[d.v];
       if (id === 'songBtn') return T_('♫', 'Ficha da música', 'Título, artista, álbum, autores, transcrição, andamento e outros dados, como no Guitar Pro.');
       if (id === 'tlLine') return T_('☰', 'Trilhas', 'Abre a lista de todos os instrumentos com os compassos cheios e vazios. Dá para ir até eles, editar, criar e mudar a ordem.');
       if (id === 'barBtn') return T_('▦', 'Compasso', 'Abre o menu do compasso onde está o cursor: adicionar compassos à esquerda ou à direita (escolha quantos), copiar, colar, limpar e excluir. Também abre tocando no número do compasso atual, lá em cima. Para pôr um compasso no fim, toque no <b>＋</b> roxo à direita do último compasso.');
-      if (id === 'addHere') return T_('＋', 'Pôr nota', 'Põe uma nota onde está o cursor (casa 0 na tab, ou a nota da linha na partitura). Para mudar uma nota pelo teclado: toque nela de novo para tirar e escolha a outra — ou use o mover (botão do meio da cruz).');
+      if (id === 'addHere') return T_('＋', 'Pôr nota', 'Põe uma nota onde está o cursor (casa 0 na tab, ou a nota da linha na partitura). Na tablatura, é só tocar outra casa para trocar.');
       if (id === 'pasteBtn' || id === 'paste2Btn') return T_('⧉', 'Colar', 'Cola o trecho copiado a partir do cursor, inclusive em outra trilha. O colado já fica selecionado, pronto para transpor.');
       if (id === 'copyBtn') return T_('⧉', 'Copiar', 'Guarda o trecho selecionado para colar em outro lugar ou em outra trilha.');
       if (id === 'cutBtn') return T_('✂', 'Recortar', 'Copia o trecho e deixa ele vazio (pausas).');
