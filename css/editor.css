@@ -250,3 +250,14 @@
 #edm button { font: inherit; color: inherit; }
 #edm .ibx { background: var(--panel2); border: 1px solid var(--line); color: var(--txt); border-radius: 9px; padding: 5px 9px; font-size: 13px; flex: none; }
 #edm .ibx.done { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
+
+/* menu Compasso */
+#edm .bs .bmg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+#edm .bs .bmg button { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 11px; padding: 10px 6px; font-size: 13.5px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#edm .bs .bmg button small { font-weight: 400; font-size: 11px; color: var(--mute); }
+#edm .bs .bmg .bmdanger { color: #ff8aa6; border-color: #5a2333; }
+#edm .bs .bmq { display: flex; align-items: center; gap: 10px; margin: 4px 0; font-size: 13px; color: var(--mute); }
+#edm .bs .bmq span { flex: 1; }
+#edm .bs .bmq button { width: 38px; height: 34px; border-radius: 10px; background: var(--panel2); color: var(--txt); border: 1px solid var(--line); font-size: 18px; }
+#edm .bs .bmq b { min-width: 26px; text-align: center; color: var(--txt); font-size: 16px; }
+#edm .c5 #barBtn { white-space: nowrap; }

@@ -80,8 +80,12 @@
     });
     return { song, songKey: JSON.stringify(song), tracks, keys, metas, tunings, nBars: score.masterBars.length, nTracks: score.tracks.length };
   }
+  // ficha sem o mapa de compassos (_bm: [compasso original ou -1, numerador, denominador, anacruse])
+  function songKey(s) { const c = Object.assign({}, s); delete c._bm; return JSON.stringify(c); }
+  function bmIdentity(S, IMP) { const bm = S.song._bm; return !bm || (bm.length === IMP.nBars && bm.every((x, i) => x[0] === i)); }
   function isDirty(S, IMP) {
-    if (JSON.stringify(S.song) !== IMP.songKey) return true;
+    if (songKey(S.song) !== IMP.songKey) return true;
+    if (!bmIdentity(S, IMP)) return true;
     if (S.tracks.length !== IMP.nTracks) return true;
     return S.tracks.some((t, ti) => { const o = t._ti; if (o !== ti) return true;
       return JSON.stringify([t.name, t.color]) !== IMP.metas[o] || (t.tuning ? t.tuning.join() : '') !== IMP.tunings[o] || t.bars.length !== IMP.keys[o].length || t.bars.some((b, bi) => JSON.stringify(b) !== IMP.keys[o][bi]); });
@@ -95,7 +99,38 @@
     const F = { title: 'title', subtitle: 'subTitle', artist: 'artist', album: 'album', words: 'words', music: 'music', copyright: 'copyright', tab: 'tab', instructions: 'instructions', notice: 'notices' };
     for (const k in F) if (s[k] !== s0[k]) sc[F[k]] = s[k];
     if (s.tempo !== s0.tempo) { const mb = sc.masterBars[0]; const a = mb.tempoAutomations.find(x => x.ratioPosition === 0); if (a) a.value = s.tempo; else mb.tempoAutomations.unshift(M.Automation.buildTempoAutomation(false, 0, s.tempo, 2)); }
-    // compassos novos no fim (o editor só acrescenta no fim)
+    // compassos inseridos/excluídos/movidos: cada compasso original leva junto o que é dele (seção, repetição, andamento, outras vozes)
+    const bmap = S.song._bm ? S.song._bm.map(x => x[0]) : null;
+    if (bmap && !bmIdentity(S, IMP)) {
+      const oldMB = sc.masterBars.slice(), oldBars = sc.tracks.map(t => t.staves.map(st => st.bars.slice())), keptO = new Set(bmap.filter(o => o >= 0));
+      // mudança de andamento num compasso excluído passa para o próximo compasso que ficou (o resto da música continua no andamento certo)
+      oldMB.forEach((mb, o) => {
+        if (keptO.has(o) || !mb.tempoAutomations.length) return;
+        let o2 = o + 1; while (o2 < oldMB.length && !keptO.has(o2)) o2++; if (o2 >= oldMB.length) return;
+        const tgt = oldMB[o2]; if (!tgt.tempoAutomations.some(a => a.ratioPosition === 0)) tgt.tempoAutomations.unshift(M.Automation.buildTempoAutomation(false, 0, mb.tempoAutomations[mb.tempoAutomations.length - 1].value, 2));
+      });
+      const near = i => { for (let d = 1; d < bmap.length; d++) { if (i - d >= 0 && bmap[i - d] >= 0) return bmap[i - d]; if (i + d < bmap.length && bmap[i + d] >= 0) return bmap[i + d]; } return -1; };
+      const newMB = bmap.map((o, i) => {
+        if (o >= 0) return oldMB[o];
+        const mb = new M.MasterBar(), r = oldMB[near(i)] || oldMB[0]; mb.timeSignatureNumerator = S.song._bm[i][1]; mb.timeSignatureDenominator = S.song._bm[i][2];
+        if (r) mb.tripletFeel = r.tripletFeel; return mb;
+      });
+      if (!newMB[0].tempoAutomations.some(a => a.ratioPosition === 0)) newMB[0].tempoAutomations.unshift(M.Automation.buildTempoAutomation(false, 0, S.song.tempo || sc.tempo || 120, 2));
+      newMB.forEach(mb => { if (mb.isAnacrusis && mb !== newMB[0]) mb.isAnacrusis = false; });
+      sc.masterBars = newMB;
+      sc.tracks.forEach((t, ti) => t.staves.forEach((st, si) => {
+        const ob = oldBars[ti][si];
+        st.bars = bmap.map((o, i) => {
+          if (o >= 0) return ob[o];
+          const rb = ob[near(i)] || ob[0], bar = new M.Bar(); bar.clef = rb ? rb.clef : M.Clef.G2;
+          if (rb) { bar.keySignature = rb.keySignature; bar.keySignatureType = rb.keySignatureType; }
+          const vc = rb ? rb.voices.length : 1;
+          for (let v = 0; v < vc; v++) { const voice = new M.Voice(); const e = new M.Beat(); e.duration = M.Duration.Whole; e.isEmpty = v > 0; voice.addBeat(e); bar.addVoice(voice); }
+          return bar;
+        });
+      }));
+    }
+    // compassos novos no fim
     const want = Math.max(...S.tracks.map(t => t.bars.length));
     while (sc.masterBars.length < want) {
       const ref = sc.masterBars[sc.masterBars.length - 1], mb = new M.MasterBar();
@@ -103,6 +138,7 @@
       sc.addMasterBar(mb);
       for (const t of sc.tracks) for (const st of t.staves) {
         const rb = st.bars[st.bars.length - 1], bar = new M.Bar(); bar.clef = rb ? rb.clef : M.Clef.G2;
+        if (rb) { bar.keySignature = rb.keySignature; bar.keySignatureType = rb.keySignatureType; }
         const vc = rb ? rb.voices.length : 1;
         for (let v = 0; v < vc; v++) { const voice = new M.Voice(); const e = new M.Beat(); e.duration = M.Duration.Whole; e.isEmpty = v > 0; voice.addBeat(e); bar.addVoice(voice); }
         st.addBar(bar);
@@ -134,7 +170,7 @@
       }
       const ns = st.tuning.length;
       tr.bars.forEach((mbar, bi) => {
-        const key = JSON.stringify(mbar); if (!forceAll && key === baseKeys[bi]) return;
+        const key = JSON.stringify(mbar), ob = bmap ? bmap[bi] : bi; if (!forceAll && ob != null && ob >= 0 && key === baseKeys[ob]) return;
         const bar = st.bars[bi]; if (!bar) return;
         let voice = bar.voices[0]; if (!voice) { voice = new M.Voice(); bar.addVoice(voice); }
         const old = voice.beats.slice(), used = new Set();
@@ -250,7 +286,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -322,6 +358,9 @@
     const IMP = importScore(score);
     S.song = IMP.song; S.tracks = IMP.tracks; S.root = (((opts.keyFifths || 0) * 7) % 12 + 12) % 12; S.scale = 'Todas as notas';
     S.c.t = Math.max(0, Math.min(opts.track || 0, S.tracks.length - 1));
+    // mapa dos compassos: [compasso original (ou -1 = novo), numerador, denominador, anacruse]; vai junto no desfazer
+    S.song._bm = score.masterBars.map((mb, i) => [i, mb.timeSignatureNumerator, mb.timeSignatureDenominator, mb.isAnacrusis ? 1 : 0]);
+    const MBI = score.masterBars.map((mb, i) => ({ sec: mb.section ? (mb.section.text || mb.section.marker || 'seção') : '', rs: !!mb.isRepeatStart, re: mb.repeatCount > 0, alt: mb.alternateEndings > 0, tempo: i > 0 && mb.tempoAutomations.length > 0 }));
     const T = () => S.tracks[S.c.t];
     const bar = () => T().bars[S.c.b];
     const beat = () => bar()[S.c.i];
@@ -658,9 +697,10 @@
       else if (fb > win + n - 1) { if (S.play) win = fb; else { win = fb; while (win > 0 && fit(win - 1) >= fb - win + 2) win--; } n = fit(win); }
       S.win = win;
       const bars = [], list = []; for (let k = 0; k < n; k++) list.push(win + k);
+      const lastIn = list[list.length - 1] === tr.bars.length - 1 && !S.play, room2 = lastIn ? room - 34 : room;
       const mins = list.map(b => barMin(tr.bars[b])), tot = mins.reduce((a, b) => a + b, 0); let x = PADL;
-      list.forEach((b, k) => { const w = room * mins[k] / tot; bars.push({ b, x0: x, w, xs: beatXs(tr.bars[b], w) }); x += w; });
-      return { bars };
+      list.forEach((b, k) => { const w = room2 * mins[k] / tot; bars.push({ b, x0: x, w, xs: beatXs(tr.bars[b], w) }); x += w; });
+      return { bars, plusX: lastIn ? x + 17 : null };
     }
     function render() {
       if (S.c.t >= S.tracks.length) S.c.t = S.tracks.length - 1; S.c.b = Math.max(0, Math.min(S.c.b, T().bars.length - 1)); S.c.i = Math.max(0, Math.min(S.c.i, bar().length - 1));
@@ -736,12 +776,14 @@
         vis.forEach((v, q) => { const pm = v.bt.notes.some(n => n.fx && n.fx.pm); if (pm && g0 == null) g0 = v.x; if (!pm) flush(vis[q - 1] ? vis[q - 1].x + 4 : v.x); });
         flush(vis.length ? vis[vis.length - 1].x + 4 : 0);
       }
-      let lines = '';
-      if (L.showScore) for (let j = 0; j < 5; j++) lines += `<line x1="${PADL}" x2="${W - 6}" y1="${L.scoreTop + j * 2 * HS}" y2="${L.scoreTop + j * 2 * HS}" stroke="${lineC}" stroke-width=".8"/>`;
-      if (L.showTab) { for (let j = 0; j < tr.tuning.length; j++) lines += `<line x1="${PADL}" x2="${W - 6}" y1="${L.tabTop + j * L.sgap}" y2="${L.tabTop + j * L.sgap}" stroke="${lineC}" stroke-width=".8"/>`;
+      const XE = G.plusX ? G.plusX - 17 : W - 6; let lines = '';
+      if (L.showScore) for (let j = 0; j < 5; j++) lines += `<line x1="${PADL}" x2="${XE}" y1="${L.scoreTop + j * 2 * HS}" y2="${L.scoreTop + j * 2 * HS}" stroke="${lineC}" stroke-width=".8"/>`;
+      if (L.showTab) { for (let j = 0; j < tr.tuning.length; j++) lines += `<line x1="${PADL}" x2="${XE}" y1="${L.tabTop + j * L.sgap}" y2="${L.tabTop + j * L.sgap}" stroke="${lineC}" stroke-width=".8"/>`;
         tr.tuning.forEach((m, j) => { lines += `<text x="5" y="${L.tabTop + j * L.sgap + 3.5}" font-size="8.5" fill="#8e82a3">${CIF[m % 12]}</text>`; }); }
       if (L.showScore) lines += drumT ? `<rect x="10" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/><rect x="15" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/>` : `<text x="4" y="${L.scoreBot - 1}" font-size="30" fill="${ink}" font-family="serif">${tr.clef === 'bass' ? '𝄢' : '𝄞'}</text>`;
       lines += `<line x1="${PADL}" y1="${L.showScore ? L.scoreTop : L.tabTop}" x2="${PADL}" y2="${L.showTab ? L.tabBot : L.scoreBot}" stroke="${lineC}"/>`;
+      if (G.plusX) { const ya = L.showScore ? L.scoreTop : L.tabTop, yb = L.showTab ? L.tabBot : L.scoreBot, cy = (ya + yb) / 2;
+        h += `<g class="addbar"><circle cx="${G.plusX}" cy="${cy}" r="12" fill="#642A90"/><path d="M${G.plusX - 6} ${cy}h12M${G.plusX} ${cy - 6}v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g>`; }
       svg.innerHTML = lines + h;
       $('songLbl').innerHTML = esc(S.song.title || 'Sem título') + (S.song.artist ? '<small>' + esc(S.song.artist) + '</small>' : '');
       const curB = S.play ? S.play.b : S.c.b, ln = $('tlLine');
@@ -796,6 +838,7 @@
     function tapAt(ev) {
       if (S.play) stopPlay();
       const svg = $('svg'), r = svg.getBoundingClientRect(), k = W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, L = layout(), tr = T();
+      if (G.plusX && x > G.plusX - 16) return addBarEnd();
       const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return; const bi = g.b;
       const xs = g.xs.map(v => v + g.x0); let best = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
       S.c.b = bi; S.c.i = best; S.move = false;
@@ -815,10 +858,92 @@
       return bt.notes.find(n => stepOf(tr, pitchOf(tr, n)) === S.c.step) || null;
     }
 
+    /* ---------- compassos (valem para todas as trilhas: os compassos andam juntos) ---------- */
+    const BM = () => { if (!S.song._bm) S.song._bm = T().bars.map(() => [-1, 4, 4, 0]); return S.song._bm; };
+    const capOf = b => { const m = BM()[b] || BM()[BM().length - 1] || [-1, 4, 4, 0]; return 3840 * m[1] / m[2]; };
+    const barLenT = bb => bb.reduce((a, bt) => a + ATS.tk(bt), 0);
+    const RESTS = [1, 2, 4, 8, 16, 32, 64];
+    // pausas que completam um trecho, alinhadas ao tempo (a maior pausa que começa "no lugar certo" a cada passo)
+    function restsFor(ticks, pos) { const out = []; let r = Math.round(ticks), at = Math.round(pos || 0), guard = 0;
+      while (r > 1 && guard++ < 200) { const d = RESTS.find(d => { const v = 3840 / d; return v <= r + 0.5 && at % v < 0.5; }) || RESTS.find(d => 3840 / d <= r + 0.5); if (!d) break; const v = 3840 / d; out.push(B(d)); r -= v; at += v; }
+      return out.length ? out : [B(4)]; }
+    /* depois de mudar a duração (como no Guitar Pro): as pausas logo depois da batida "pivô" são refeitas
+       para o compasso fechar certinho; se não houver pausa para tirar, o compasso fica passando (o cursor não perde nada) */
+    function fitBar(tr, b, pivot) {
+      const bb = tr.bars[b], m = BM()[b]; if (!bb || (m && m[3])) return;
+      const cap = capOf(b), p = pivot == null ? (tr === T() && b === S.c.b ? S.c.i : bb.length - 1) : pivot;
+      let e = p + 1; while (e < bb.length && !bb[e].notes.length && !bb[e].tup && !bb[e].tn && !bb[e].chord) e++;
+      const run = bb.slice(p + 1, e), others = barLenT(bb) - barLenT(run);
+      if (others > cap + 1) { if (run.length) bb.splice(p + 1, run.length); return; }
+      const fill = cap - others > 1 ? restsFor(cap - others, barLenT(bb.slice(0, p + 1))) : [];
+      bb.splice(p + 1, run.length, ...fill);
+    }
+    function insertBars(at, n, ts) {
+      const ref = ts || BM()[Math.max(0, Math.min(at - 1, BM().length - 1))] || BM()[0] || [-1, 4, 4, 0];
+      for (let k = 0; k < n; k++) BM().splice(at + k, 0, [-1, ref[1], ref[2], 0]);
+      S.tracks.forEach(t => { for (let k = 0; k < n; k++) t.bars.splice(at + k, 0, restsFor(capOf(at + k))); });
+      S.sel = null; S.win = null;
+    }
+    const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
+    function addBarEnd() { if (S.play) stopPlay(); snap(); const at = T().bars.length; insertBars(at, 1); S.c.b = at; S.c.i = 0; syncCursorFromBeat(); render(); toast('Compasso ' + (at + 1) + ' criado'); }
+    function barMenu(view) {
+      if (S.play) stopPlay();
+      const b = S.c.b, n = T().bars.length, q = S.bmQ || 1, cl = S.barClip;
+      if (view === 'del') {
+        const who = occAny(b).map(t => esc(t.name)), o = BM()[b][0], mi = o >= 0 ? MBI[o] : null, marks = [];
+        if (mi) { if (mi.sec) marks.push('a marca de seção "' + esc(mi.sec) + '"'); if (mi.rs || mi.re) marks.push('o sinal de repetição'); if (mi.alt) marks.push('a casa de final alternativo'); if (mi.tempo) marks.push('a mudança de andamento (ela passa para o compasso seguinte)'); }
+        return openBS(`<h3><button class="back" data-bm="menu">‹</button>Excluir o compasso ${b + 1}?</h3>
+          <p class="hint" style="margin-top:0">Ele sai de <b>todas as trilhas</b> e os compassos da direita andam uma casa para a esquerda — todos juntos, sem desalinhar.</p>
+          ${who.length ? `<p class="hint">Tem notas em: <b>${who.join(', ')}</b>.</p>` : ''}${marks.length ? `<p class="hint">Também sai: ${marks.join('; ')}.</p>` : ''}
+          <p class="hint">Dá para voltar com Desfazer (↶).</p>
+          <div class="bmg"><button data-bm="menu">Cancelar</button><button data-bm="delok" class="bmdanger">Excluir compasso</button></div>`);
+      }
+      openBS(`<h3>Compasso ${b + 1} <small style="color:var(--mute);font-weight:400;font-size:12px">de ${n}</small></h3>
+        <div class="bmq"><span>Quantos compassos adicionar</span><button data-bq="-1">−</button><b id="bmQ">${q}</b><button data-bq="1">+</button></div>
+        <div class="bmg"><button data-bm="left">⇤ Adicionar à esquerda</button><button data-bm="right">Adicionar à direita ⇥</button></div>
+        <p class="hint">Adicionar e excluir valem para <b>todas as trilhas</b> — os compassos andam juntos.</p>
+        <div class="bmg"><button data-bm="copy">⧉ Copiar<small>só ${esc(T().name)}</small></button><button data-bm="copyall">⧉ Copiar<small>todas as trilhas</small></button></div>
+        ${cl ? `<div class="bmg"><button data-bm="pastehere">Colar aqui<small>troca o conteúdo deste</small></button><button data-bm="pastenew">Colar como novo<small>à direita deste</small></button></div><p class="hint">Copiado: compasso ${cl.n} (${cl.all ? 'todas as trilhas' : esc(cl.tracks[0].name)}).</p>` : ''}
+        <div class="bmg"><button data-bm="clear">⌫ Limpar compasso<small>esvazia em ${esc(T().name)}</small></button><button data-bm="del" class="bmdanger">🗑 Excluir compasso<small>de todas as trilhas</small></button></div>`);
+    }
+    function pasteBar(b) {
+      const cl = S.barClip; let fail = 0, skip = 0;
+      const put = (src, dst) => { if ((src.kind === 'drum') !== (dst.kind === 'drum')) { skip++; return; } dst.bars[b] = src.bar.map(bt => { const r = conv(src, dst, bt.notes, src.bar); fail += r.fail; return Object.assign(JSON.parse(JSON.stringify(bt)), { notes: r.notes }); }); };
+      if (cl.all) cl.tracks.forEach((src, k) => { if (S.tracks[k]) put(src, S.tracks[k]); }); else put(cl.tracks[0], T());
+      return { fail, skip };
+    }
+    function barAct(a) {
+      const tr = T(), b = S.c.b;
+      if (a === 'menu') return barMenu();
+      if (a === 'del') return barMenu('del');
+      if (a === 'left' || a === 'right') { const q = S.bmQ || 1; snap(); insertBars(a === 'left' ? b : b + 1, q, BM()[b]); S.c.b = a === 'left' ? b : b + 1; S.c.i = 0; closeBS(); syncCursorFromBeat(); render(); return toast(q + (q > 1 ? ' compassos adicionados' : ' compasso adicionado') + (a === 'left' ? ' à esquerda' : ' à direita')); }
+      if (a === 'copy' || a === 'copyall') {
+        const pick = t => ({ kind: t.kind, tuning: t.tuning, name: t.name, bar: JSON.parse(JSON.stringify(t.bars[b])) });
+        S.barClip = { all: a === 'copyall', n: b + 1, ts: BM()[b].slice(), tracks: a === 'copyall' ? S.tracks.map(pick) : [pick(tr)] };
+        closeBS(); render(); return toast('Compasso ' + (b + 1) + ' copiado' + (a === 'copyall' ? ' (todas as trilhas)' : '') + ' — vá até outro compasso e use Colar no menu Compasso');
+      }
+      if (a === 'pastehere' || a === 'pastenew') {
+        if (!S.barClip) return nope('Nada copiado ainda');
+        snap(); let at = b; if (a === 'pastenew') { at = b + 1; insertBars(at, 1, S.barClip.ts); }
+        const r = pasteBar(at); S.c.b = at; S.c.i = 0; closeBS(); syncCursorFromBeat(); render();
+        return toast('Colado no compasso ' + (at + 1) + (r.fail ? ` — ${r.fail} nota(s) não couberam` : '') + (r.skip ? ` — ${r.skip} trilha(s) de outro tipo ficaram como estavam` : ''));
+      }
+      if (a === 'clear') { snap(); tr.bars[b] = restsFor(capOf(b)); S.c.i = 0; S.sel = null; closeBS(); syncCursorFromBeat(); render(); return toast('Compasso ' + (b + 1) + ' limpo em ' + tr.name); }
+      if (a === 'delok') {
+        if (tr.bars.length <= 1) { closeBS(); return nope('A música precisa de pelo menos um compasso — use Limpar compasso'); }
+        snap(); BM().splice(b, 1); S.tracks.forEach(t => t.bars.splice(b, 1)); S.sel = null; S.win = null;
+        S.c.b = Math.min(b, tr.bars.length - 1); S.c.i = 0; closeBS(); syncCursorFromBeat(); render(); return toast('Compasso ' + (b + 1) + ' excluído de todas as trilhas');
+      }
+    }
+    $('bs').addEventListener('click', e => {
+      const q = e.target.closest('[data-bq]'); if (q) { S.bmQ = Math.max(1, Math.min(64, (S.bmQ || 1) + +q.dataset.bq)); const el = $('bmQ'); if (el) el.textContent = S.bmQ; return; }
+      const m = e.target.closest('[data-bm]'); if (m) barAct(m.dataset.bm);
+    });
+    $('barBtn').onclick = () => barMenu();
     function goBeat(dir) {
       const tr = T(); let { b, i } = S.c; i += dir;
       if (i < 0) { if (b === 0) return nope(); b--; i = tr.bars[b].length - 1; }
-      else if (i >= tr.bars[b].length) { if (b === tr.bars.length - 1) { snap(); S.tracks.forEach(t => t.bars.push([B(4), B(4), B(4), B(4)])); toast('Novo compasso'); } b++; i = 0; }
+      else if (i >= tr.bars[b].length) { if (b === tr.bars.length - 1) { snap(); insertBars(tr.bars.length, 1); toast('Novo compasso'); } b++; i = 0; }
       S.c.b = b; S.c.i = i; syncCursorFromBeat();
     }
     function noteNav(d) {
@@ -984,7 +1109,7 @@
       if (d.step) { S.step = d.step; return render(); }
       if (d.root != null) { S.chRoot = +d.root; return renderKbd(); }
       if (d.ctype != null) { S.chType = d.ctype; return renderKbd(); }
-      if (d.dur) { snap(); beat().d = +d.dur; return render(); }
+      if (d.dur) { snap(); beat().d = +d.dur; fitBar(T(), S.c.b); return render(); }
       if (d.fx) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); snap(); const on = !tg.every(x => x.n.fx && x.n.fx[d.fx]); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (on) x.n.fx[d.fx] = 1; else delete x.n.fx[d.fx]; }); if (on) preview(T(), tg[0].n); return render(); }
       if (d.fxv) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const lv = (Math.max(...tg.map(x => (x.n.fx || {}).vib || 0)) + 1) % 3; snap(); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (lv) x.n.fx.vib = lv; else delete x.n.fx.vib; }); if (lv) preview(T(), tg[0].n); toast(['Vibrato desligado', 'Vibrato leve', 'Vibrato largo'][lv]); return render(); }
       if (d.fxo === 'bend') return openBend();
@@ -995,9 +1120,9 @@
       if (a === 'rest') { snap(); beat().notes = []; delete beat().chord; render(); }
       else if (a === 'del') del();
       else if (a === 'x') { if (!stringed()) return; snap(); const bt = beat(), n = bt.notes.find(n => n.s === S.c.s); if (n) { n.fx = n.fx || {}; if (n.fx.dead) delete n.fx.dead; else n.fx.dead = 1; } else bt.notes.push(N(S.c.s, 0, { dead: 1 })); render(); }
-      else if (a === 'dot') { snap(); beat().dot = !beat().dot; render(); }
-      else if (a === 'tup') { snap(); const bt = beat(); if (bt.tup || bt.tn) { delete bt.tup; delete bt.tn; delete bt.td; } else bt.tup = 3; render(); toast(bt.tup ? 'Tercina: 3 notas no tempo de 2' : 'Sem tercina'); }
-      else if (a === 'addbeat') { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; render(); }
+      else if (a === 'dot') { snap(); beat().dot = !beat().dot; fitBar(T(), S.c.b); render(); }
+      else if (a === 'tup') { snap(); const bt = beat(); if (bt.tup || bt.tn) { delete bt.tup; delete bt.tn; delete bt.td; } else { bt.tup = 3; bar().splice(S.c.i + 1, 0, B(bt.d, [], { tup: 3, dot: bt.dot }), B(bt.d, [], { tup: 3, dot: bt.dot })); } fitBar(T(), S.c.b, bt.tup ? S.c.i + 2 : S.c.i); render(); toast(bt.tup ? 'Tercina: 3 notas no tempo de 2' : 'Sem tercina'); }
+      else if (a === 'addbeat') { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); render(); }
       else if (a === 'chord') putChord();
     });
 
@@ -1060,7 +1185,7 @@
       const cl = S.clip; if (!cl) return nope('Nada copiado ainda');
       const tr = T(); if ((cl.from.kind === 'drum') !== (tr.kind === 'drum')) return nope(tr.kind === 'drum' ? 'Notas não colam na bateria' : 'Bateria só cola em trilha de bateria');
       snap(); let fail = 0; const keys = [];
-      const ensure = b => { while (b >= tr.bars.length) S.tracks.forEach(t => t.bars.push([B(4), B(4), B(4), B(4)])); };
+      const ensure = b => { while (b >= tr.bars.length) insertBars(tr.bars.length, 1); };
       if (cl.whole) {
         cl.bars.forEach((src, k) => { const b = S.c.b + k; ensure(b); const nb = src.map(bt => { const r = conv(cl.from, tr, bt.notes, src); fail += r.fail; return Object.assign(fresh(bt), { notes: r.notes }); }); tr.bars[b] = nb; nb.forEach((_, i) => keys.push(sk(b, i))); });
         S.c.i = 0;
@@ -1278,7 +1403,7 @@
       on(window, 'pointerup', () => { if (md) { el.dataset.dragged = md.moved ? '1' : ''; md = null; } });
       el.addEventListener('click', e => {
         if (el.dataset.dragged) { el.dataset.dragged = ''; return; }
-        const b = e.target.closest('[data-sb]'); if (!b) return; if (S.play) stopPlay();
+        const b = e.target.closest('[data-sb]'); if (!b) return; if (S.play) stopPlay(); if (+b.dataset.sb === S.c.b) return barMenu();
         S.c.b = +b.dataset.sb; S.c.i = 0; S.move = false; syncCursorFromBeat(); stripCur = S.c.b; stripTouched = Date.now(); render(); toast('Compasso ' + (S.c.b + 1));
       });
     }
@@ -1379,7 +1504,7 @@
       else if (d.create != null) {
         const prog = d.create === 'drums' ? 'drums' : +d.create, kind = kindOf(prog), on = bs.querySelector('.sw .on'), str = $('fStr') ? $('fStr').value : null;
         snap();
-        const t = { name: $('fName').value.trim() || progName(prog), color: on ? on.dataset.c : COLORS[0], prog, kind, bars: S.tracks[0].bars.map(() => [B(4), B(4), B(4), B(4)]) };
+        const t = { name: $('fName').value.trim() || progName(prog), color: on ? on.dataset.c : COLORS[0], prog, kind, bars: S.tracks[0].bars.map((_, b) => restsFor(capOf(b))) };
         if (kind === 'gtr' || kind === 'bass') { t.tuning = TUNINGS[kind][+str || 0][1].slice(); t.clef = kind === 'bass' ? 'bass' : 'treble'; t.shift = 12; }
         else if (kind === 'keys') { t.clef = [42, 43, 57, 58, 70].includes(prog) ? 'bass' : 'treble'; t.shift = 0; }
         S.tracks.push(t); goTrack(S.tracks.length - 1); S.c.b = 0; S.c.i = 0; closeBS(); render(); toast('Trilha "' + t.name + '" criada');
@@ -1475,6 +1600,7 @@
       if (el.closest('#view')) return { tab: T_('Tab', 'Só tablatura', 'Mostra só os números das casas.'), both: T_('⇵', 'Tablatura e partitura', 'Mostra as duas juntas; toque em uma delas para editar ali.'), score: T_('𝄞', 'Só partitura', 'Mostra só as notas na pauta.') }[d.v];
       if (id === 'songBtn') return T_('♫', 'Ficha da música', 'Título, artista, álbum, autores, transcrição, andamento e outros dados, como no Guitar Pro.');
       if (id === 'tlLine') return T_('☰', 'Trilhas', 'Abre a lista de todos os instrumentos com os compassos cheios e vazios. Dá para ir até eles, editar, criar e mudar a ordem.');
+      if (id === 'barBtn') return T_('▦', 'Compasso', 'Abre o menu do compasso onde está o cursor: adicionar compassos à esquerda ou à direita (escolha quantos), copiar, colar, limpar e excluir. Também abre tocando no número do compasso atual, lá em cima. Para pôr um compasso no fim, toque no <b>＋</b> roxo à direita do último compasso.');
       if (id === 'addHere') return T_('＋', 'Pôr nota', 'Põe uma nota onde está o cursor (casa 0 na tab, ou a nota da linha na partitura). Depois é só trocar pelo teclado.');
       if (id === 'pasteBtn' || id === 'paste2Btn') return T_('⧉', 'Colar', 'Cola o trecho copiado a partir do cursor, inclusive em outra trilha. O colado já fica selecionado, pronto para transpor.');
       if (id === 'copyBtn') return T_('⧉', 'Copiar', 'Guarda o trecho selecionado para colar em outro lugar ou em outra trilha.');

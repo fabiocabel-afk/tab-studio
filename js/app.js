@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.31.2';
+  const APP_VERSION = '2.32.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -2019,7 +2019,7 @@
         const sc = Ops.newScore({
           title: $('nTitle').value.trim() || 'Nova música', artist: $('nArtist').value.trim(),
           tempo: Math.max(20, Math.min(400, +$('nTempo').value || 120)), num: Math.max(1, Math.min(32, +$('nNum').value || 4)),
-          den: +$('nDen').value || 4, bars: Math.max(1, Math.min(999, +$('nBars').value || 16)), instrument: $('nInst').value
+          den: +$('nDen').value || 4, bars: Math.max(1, Math.min(999, +$('nBars').value || 1)), instrument: $('nInst').value
         }, api.settings);
         setScore(sc, { name: sc.title, enterEdit: true, dirty: true });
         toast('Nova música criada — digite as casas no teclado ou toque no painel', 'ok', 4000);
