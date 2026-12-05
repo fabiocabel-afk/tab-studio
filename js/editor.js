@@ -947,20 +947,8 @@
     }
     const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
     // atalho na pauta: nova batida logo depois da do cursor (mesma duração); as pausas do fim se ajustam
-    function newBeatHere() {
-      if (S.play) stopPlay();
-      const tr = T(), bb = bar(), d = beat().d, m = BM()[S.c.b];
-      let e = S.c.i + 1; while (e < bb.length && !bb[e].notes.length && !bb[e].tup && !bb[e].tn && !bb[e].chord) e++;
-      const free = (m && m[3]) ? 1e9 : capOf(S.c.b) - (barLenT(bb) - barLenT(bb.slice(S.c.i + 1, e)));
-      snap();
-      if (ATS.tk(B(d)) <= free + 1) { bb.splice(S.c.i + 1, 0, B(d)); S.c.i++; fitBar(tr, S.c.b); }
-      else {   // o compasso está cheio: a batida nova vai para o começo do próximo (cria o compasso se for o último)
-        const nb = S.c.b + 1; if (nb >= tr.bars.length) insertBars(nb, 1);
-        tr.bars[nb].splice(0, 0, B(d)); S.c.b = nb; S.c.i = 0; fitBar(tr, nb, 0);
-        toast('Compasso cheio: a batida nova foi para o compasso ' + (nb + 1));
-      }
-      syncCursorFromBeat(); render();
-    }
+    // ♪+ faz exatamente o mesmo que "Nova batida" do teclado Ritmo
+    function newBeatHere() { if (S.play) stopPlay(); snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); syncCursorFromBeat(); render(); }
     function addBarEnd() { if (S.play) stopPlay(); snap(); const at = T().bars.length; insertBars(at, 1); S.c.b = at; S.c.i = 0; syncCursorFromBeat(); render(); toast('Compasso ' + (at + 1) + ' criado'); }
     function barMenu(view) {
       if (S.play) stopPlay();
