@@ -246,7 +246,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"toast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -420,6 +420,12 @@
     }
     const dotF = bt => bt.dot ? (bt.dd === 2 ? 1.75 : 1.5) : 1, tupF = bt => bt.tup ? 2 / 3 : bt.tn > 0 ? bt.td / bt.tn : 1;
     const beatLen = bt => (4 / bt.d) * dotF(bt) * tupF(bt) * (60 / (S.song.tempo || 100));
+    // ouvir a batida inteira onde a nota entrou: a nota nova junto com as que já estão lá (acorde)
+    function previewBeat(tr, bt) {
+      const ns = JSON.parse(JSON.stringify(bt.notes || [])); if (!ns.length) return;
+      if (atHear(tr, [{ d: ns.some(n => n.fx && n.fx.ring) ? 2 : 4, notes: ns }])) return;
+      const c = actx(); ns.forEach(n => { if (tr.kind === 'drum') return drum(n.p, c.currentTime); const e = mk(tr, n, 0, 0.8); if (e.ring) e.end = 1.8; voice(e, c.currentTime); });
+    }
     function preview(tr, n) { if (atHear(tr, [{ d: n.fx && n.fx.ring ? 2 : 4, notes: [JSON.parse(JSON.stringify(n))] }])) return; const c = actx(); if (tr.kind === 'drum') return drum(n.p, c.currentTime); const e = mk(tr, n, 0, 0.8); if (e.ring) e.end = 1.8; voice(e, c.currentTime); }
 
     /* ---------- som do app: modo Leve (alphaTab + Sonivox), igual ao tocador principal ---------- */
@@ -497,13 +503,30 @@
 
     const AT = ENG; AT.key = ''; AT.cache = null; AT.midiKey = ''; AT.posFn = null;
     AT.onFinish = () => { if (S.play && S.play.at) stopPlay(false); };
-    function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3'); }
-    on(window, 'pointerdown', () => { atLoad(); }, { once: true, passive: true });
+    function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3').then(() => atWarm()); }
+    /* deixa o sintetizador com uma música (vazia) carregada: sem isso a primeira prévia de nota sai muda.
+       A promessa só termina depois de carregada, para o ▶ não confundir com o carregamento dele. */
+    function atWarm() {
+      const sy = AT.synth; if (!sy || sy.isReadyForPlayback) return;
+      if (AT.warmP) return AT.warmP;
+      AT.warmP = new Promise(res => {
+        try { AT.midiKey = ''; const once = () => { sy.midiLoaded.off(once); setTimeout(res, 0); }; sy.midiLoaded.on(once); setTimeout(res, 3000);
+          sy.loadMidiFile(ATS.build([Object.assign({}, S.tracks[0], { bars: [[{ d: 4, notes: [] }]] })], 120).midi); } catch (e) { console.warn(e); res(); }
+      });
+      return AT.warmP;
+    }
+    on(window, 'pointerdown', () => { atLoad(); }, { once: true, passive: true }); setTimeout(() => { if (OPEN.cur) atLoad(); }, 400);
     const atActivate = () => { try { if (AT.out && AT.out.activate) AT.out.activate(); } catch (e) { /* ok */ } };
     // toca um trechinho (prévia de nota, acorde, bend…) com o som do app; devolve false se ainda não carregou
     function atHear(tr, beats, tempo) {
       if (AT.st !== 'ready') { atLoad(); return false; }
-      try { const r = ATS.build([Object.assign({}, tr, { bars: [beats] })], tempo || 120); atActivate(); for (let ch = 0; ch < 16; ch++) AT.synth.setChannelMute(ch, false); AT.synth.playOneTimeMidiFile(r.midi); return true; } catch (e) { console.warn(e); return false; }
+      try {
+        const r = ATS.build([Object.assign({}, tr, { bars: [beats] })], tempo || 120), sy = AT.synth;
+        const go = () => { atActivate(); for (let ch = 0; ch < 16; ch++) sy.setChannelMute(ch, false); sy.playOneTimeMidiFile(r.midi); };
+        atActivate();
+        if (!sy.isReadyForPlayback) { AT.midiKey = ''; const once = () => { sy.midiLoaded.off(once); setTimeout(go, 60); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); } else go();
+        return true;
+      } catch (e) { console.warn(e); return false; }
     }
     function atKey() { const d = state(); return S.song.tempo + '|' + d.tracks.map(x => x.meta + ':' + x.ids.join('.')).join('|'); }
     function playAT() {
@@ -526,7 +549,7 @@
         sy.play(); sy.tickPosition = start;
         setTimeout(() => { if (S.play && S.play.at && sy.tickPosition < start - 5) sy.tickPosition = start; }, 60);
       };
-      if (AT.midiKey !== key) { AT.midiKey = key; const once = () => { sy.midiLoaded.off(once); go(); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); }
+      if (AT.midiKey !== key) { AT.midiKey = key; const once = () => { sy.midiLoaded.off(once); setTimeout(go, 0); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); }
       else go();
     }
 
@@ -597,7 +620,7 @@
     function redo() { if (S.play) stopPlay(); if (!S.redo.length) return toast('Nada para refazer'); S.hist.push(state()); restore(S.redo.pop()); render(); }
 
     let tt = 0;
-    function toast(m) { const e = $('toast'); e.textContent = m; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 1700); }
+    function toast(m) { const e = $('edToast'); e.textContent = m; e.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('show'), 1700); }
     function nope(m) { if (navigator.vibrate) navigator.vibrate(60); const p = $('pad'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake'); if (m) toast(m); }
 
     /* desenho */
@@ -854,7 +877,7 @@
       const tr = T(); if (!stringed()) return nope(tr.kind === 'drum' ? 'Esta é a bateria: use o teclado Bateria' : 'Este instrumento não tem casas: use o Piano');
       snap(); const bt = beat(), n = bt.notes.find(n => n.s === S.c.s);
       if (n) n.f = f; else bt.notes.push(N(S.c.s, f));
-      S.c.step = stepOf(tr, tr.tuning[S.c.s] + f); preview(tr, bt.notes.find(n => n.s === S.c.s)); render();
+      S.c.step = stepOf(tr, tr.tuning[S.c.s] + f); previewBeat(tr, bt); render();
     }
     function putPitch(m) {
       const tr = T(); if (!pitched()) return nope('Esta é a bateria: use o teclado Bateria');
@@ -862,11 +885,11 @@
       const pos = place(tr, m, at ? at.s : S.c.s, bt, at); if (!pos) return nope('Essa nota não cabe neste instrumento');
       if (!at && pos.m != null && bt.notes.some(o => o.m === pos.m)) { S.c.step = stepOf(tr, m); preview(tr, pos); return render(); }   // a nota já está na batida
       snap(); if (at) { delete at.s; delete at.f; delete at.m; Object.assign(at, pos); } else bt.notes.push(Object.assign({ fx: {} }, pos));
-      if (pos.s != null) S.c.s = pos.s; S.c.step = stepOf(tr, m); preview(tr, pos); render();
+      if (pos.s != null) S.c.s = pos.s; S.c.step = stepOf(tr, m); previewBeat(tr, bt); render();
     }
     function toggleDrum(p) {
       if (T().kind !== 'drum') return nope('Vá para a trilha de bateria (Compasso·Trilha ▼)');
-      snap(); const bt = beat(), k = bt.notes.findIndex(n => n.p === p); if (k >= 0) bt.notes.splice(k, 1); else { bt.notes.push({ p }); preview(T(), { p }); } render();
+      snap(); const bt = beat(), k = bt.notes.findIndex(n => n.p === p); if (k >= 0) bt.notes.splice(k, 1); else { bt.notes.push({ p }); previewBeat(T(), bt); } render();
     }
     function del() { const bt = beat(); const n = noteAtCursor(); snap(); if (n) bt.notes.splice(bt.notes.indexOf(n), 1); else { bt.notes = []; delete bt.chord; } render(); }
     // acordes: forma de pestana com a tônica na 6ª corda (forma de Mi) ou na 5ª (forma de Lá)
