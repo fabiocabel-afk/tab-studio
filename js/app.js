@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.35.2';
+  const APP_VERSION = '2.35.3';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -41,6 +41,8 @@
         const ctx = this.context;
         const fromPlayer = (window.AudioWorkletNode && this instanceof AudioWorkletNode) || (window.ScriptProcessorNode && this instanceof ScriptProcessorNode);
         if (fromPlayer && ctx && dest === ctx.destination) {
+          // o som do editor vai direto para o alto-falante (sem o equalizador): um valor inválido ali travava o filtro e emudecia tudo
+          if (ctx === EQ.editorCtx || (EQ.tagEditor && Date.now() - EQ.tagEditor < 10000 && !EQ.nodes.get(ctx))) { EQ.tagEditor = 0; EQ.editorCtx = ctx; return orig.call(this, dest, ...rest); }
           let ch = EQ.nodes.get(ctx);
           if (!ch) {
             const lo = ctx.createBiquadFilter(); lo.type = 'lowshelf'; lo.frequency.value = 220;
@@ -53,8 +55,7 @@
             ch = { lo, mid, hi, gain, lim }; EQ.nodes.set(ctx, ch); EQ.all.push(ch);
             // o som do editor tem saída própria: ela também passa pelo equalizador, mas não vira a saída "principal"
             // (antes virava, e o amplificador das guitarras ia tocar na saída do editor — a música ficava muda no tocador)
-            if (EQ.tagEditor && Date.now() - EQ.tagEditor < 10000) { EQ.tagEditor = 0; EQ.editorCtx = ctx; }
-            else EQ.last = { ctx, input: lo };     // o amplificador das guitarras toca por aqui também
+            EQ.last = { ctx, input: lo };          // o amplificador das guitarras toca por aqui também
             setEq();
           }
           if (ctx !== EQ.editorCtx) EQ.src = this;   // (testes: saída crua do tocador)

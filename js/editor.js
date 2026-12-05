@@ -549,12 +549,14 @@
     function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3', opts.mkPlayer).then(() => atWarm()); }
     /* deixa o sintetizador com uma música (vazia) carregada: sem isso a primeira prévia de nota sai muda.
        A promessa só termina depois de carregada, para o ▶ não confundir com o carregamento dele. */
+    // instrumentos (programa) e peças de bateria que uma lista de trilhas usa
+    function progKeys(trs) { const s = new Set(); trs.forEach(t => { if (t.kind === 'drum') t.bars.forEach(b => (b || []).forEach(bt => bt.notes.forEach(n => s.add('k' + n.p)))); else s.add('p' + (+t.prog || 0)); }); return s; }
     function atWarm() {
       const sy = AT.synth; if (!sy || sy.isReadyForPlayback) return;
       if (AT.warmP) return AT.warmP;
       AT.warmP = new Promise(res => {
         try { AT.midiKey = ''; const once = () => { sy.midiLoaded.off(once); setTimeout(res, 0); }; sy.midiLoaded.on(once); setTimeout(res, 3000);
-          sy.loadMidiFile(ATS.build([Object.assign({}, S.tracks[0], { bars: [[{ d: 4, notes: [] }]] })], 120).midi); } catch (e) { console.warn(e); res(); }
+          AT.have = progKeys(S.tracks); sy.loadMidiFile(ATS.build(S.tracks, S.song.tempo || 120).midi); } catch (e) { console.warn(e); res(); }
       });
       return AT.warmP;
     }
@@ -565,9 +567,16 @@
       if (AT.st !== 'ready') { atLoad(); return false; }
       try {
         const r = ATS.build([Object.assign({}, tr, { bars: [beats] })], tempo || 120), sy = AT.synth;
-        const go = () => { atActivate(); for (let ch = 0; ch < 16; ch++) sy.setChannelMute(ch, false); sy.playOneTimeMidiFile(r.midi); };
+        const go = () => { atActivate(); for (let ch = 0; ch < 16; ch++) sy.setChannelMute(ch, false); r.chans.forEach(ch => sy.setChannelVolume(ch, 1)); sy.playOneTimeMidiFile(r.midi); };
         atActivate();
-        if (!sy.isReadyForPlayback) { AT.midiKey = ''; const once = () => { sy.midiLoaded.off(once); setTimeout(go, 60); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); } else go();
+        const need = progKeys([Object.assign({}, tr, { bars: [beats] })]);
+        if (sy.isReadyForPlayback && [...need].some(k => !AT.have || !AT.have.has(k))) {   // instrumento ainda não preparado: carrega a música com ele junto
+          const all = S.tracks.concat([Object.assign({}, tr, { bars: [beats] })]);
+          AT.midiKey = ''; AT.have = progKeys(all);
+          const once = () => { sy.midiLoaded.off(once); setTimeout(go, 60); }; sy.midiLoaded.on(once); sy.loadMidiFile(ATS.build(all, tempo || 120).midi);
+          return true;
+        }
+        if (!sy.isReadyForPlayback) { AT.have = need; AT.midiKey = ''; const once = () => { sy.midiLoaded.off(once); setTimeout(go, 60); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); } else go();
         return true;
       } catch (e) { console.warn(e); return false; }
     }
@@ -592,14 +601,14 @@
         sy.play(); sy.tickPosition = start;
         setTimeout(() => { if (S.play && S.play.at && sy.tickPosition < start - 5) sy.tickPosition = start; }, 60);
       };
-      if (AT.midiKey !== key) { AT.midiKey = key; const once = () => { sy.midiLoaded.off(once); setTimeout(go, 0); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); }
+      if (AT.midiKey !== key) { AT.midiKey = key; AT.have = progKeys(S.tracks); const once = () => { sy.midiLoaded.off(once); setTimeout(go, 0); }; sy.midiLoaded.on(once); sy.loadMidiFile(r.midi); }
       else go();
     }
 
     /* ouvir daqui, com o marcador mostarda */
     let raf = 0, stopAt = 0, timeline = [], playWait = false;
     // liga/desliga as outras trilhas na hora, mesmo tocando
-    function applyMutes() { if (!AT.synth || !AT.cache) return; AT.cache.chans.forEach((ch, k) => AT.synth.setChannelMute(ch, S.hear !== 'all' && k !== S.c.t)); }
+    function applyMutes() { if (!AT.synth || !AT.cache) return; AT.cache.chans.forEach(ch => AT.synth.setChannelVolume(ch, 1)); AT.cache.chans.forEach((ch, k) => AT.synth.setChannelMute(ch, S.hear !== 'all' && k !== S.c.t)); }
     function setHear(v) {
       S.hear = v; toast(v === 'all' ? (S.play ? 'Tocando todas as trilhas' : 'O ▶ vai tocar todas as trilhas') : (S.play ? 'Tocando só ' : 'O ▶ vai tocar só ') + T().name);
       if (S.play && S.play.at) applyMutes(); else if (S.play) { const b = S.play.b, i = S.play.i; stopPlay(); S.c.b = b; S.c.i = i; play(); }
