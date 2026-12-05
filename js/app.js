@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.29.0';
+  const APP_VERSION = '2.31.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -500,7 +500,7 @@
     render();
     tbar.setScore(score); tbar.setPos(0); tbar.setRange(null);
     updateTitle(); refreshTrackUI(); updateEditor();
-    if (opts.enterEdit && !S.edit) toggleEdit(true);
+    if (opts.enterEdit && !S.edit) openMEdit();
     if (Rep) Rep.updateBar();
     renderKeyUI();
   }
@@ -916,7 +916,7 @@
     if (!STEM) return;
     const a = ampPrefs();
     if (!a.gtr || !S.score || !api.score) { if (STEM.enabled) STEM.disable(); return; }
-    if (S.edit) { if (STEM.enabled) STEM.disable(); stemStatus('o amplificador volta quando sair da edição'); return; }
+    if (S.edit || document.body.classList.contains('medit')) { if (STEM.enabled) STEM.disable(); stemStatus('o amplificador volta quando sair da edição'); return; }
     if (SOUND.pending || SOUND.loadsLeft || SOUND.busy || !S.playerReady) return;   // espera o som assentar
     const tr = api.score.tracks.filter(isAmpTrack);
     const key = [scoreId(api.score), tr.map(t => t.index + ':' + t.playbackInfo.program).join(','), api.playbackSpeed || 1, SOUND.cur, SOUND.toneKey].join('|');
@@ -1424,7 +1424,7 @@
   function commit(fn, opts) {
     if (!S.score) return false;
     opts = opts || {};
-    const before = Ops.snapshot(S.score);
+    const before = Ops.snapshot(S.score), keys0 = trackKeys(S.score);
     let result;
     try { result = fn(S.score, S.cur); }
     catch (e) { S.score = Ops.restore(before, api.settings); toast(e.message || String(e), 'err'); renderKeepScroll(); return false; }
@@ -1440,10 +1440,32 @@
     S.chg = opts.chg ? opts.chg(Object.assign({}, S.chg)) : Object.assign({}, S.chg, { edited: true });
     S.redo = [];
     S.score = ns;
+    remapTracks(keys0, ns.__map);
     Ops.clampCursor(S.score, S.cur);
     markDirty();
     renderKeepScroll(); tbar.setScore(S.score); updateEditor(); refreshTrackUI();
     return true;
+  }
+  /* trilhas mudaram de lugar, saíram ou entraram (editor, desfazer, refazer): o que o app guarda por número de trilha
+     (quais aparecem, a principal, mudo/solo/volume) acompanha cada trilha */
+  function trackKeys(sc) { return sc ? sc.tracks.map(t => [t.playbackInfo.primaryChannel, t.name]) : []; }
+  function remapTracks(keys0, map) {
+    const nt = S.score.tracks;
+    if (!map) {
+      const used = new Set(); map = nt.map(() => -1);
+      const pass = eq => nt.forEach((t, i) => { if (map[i] >= 0) return; const j = keys0.findIndex((k, j) => !used.has(j) && eq(k, t)); if (j >= 0) { map[i] = j; used.add(j); } });
+      pass((k, t) => k[0] === t.playbackInfo.primaryChannel && k[1] === t.name); pass((k, t) => k[0] === t.playbackInfo.primaryChannel); pass((k, t) => k[1] === t.name);
+    }
+    if (map.length === keys0.length && map.every((o, i) => o === i)) return;
+    const inv = {}; map.forEach((o, i) => { if (o >= 0) inv[o] = i; });
+    const vis = (S.tracks || []).map(o => inv[o]).filter(x => x != null);
+    S.primary = inv[S.primary] != null ? inv[S.primary] : (vis.length ? vis[0] : 0);
+    if (!vis.includes(S.primary)) vis.push(S.primary);
+    S.tracks = vis.sort((a, b) => a - b);
+    const mx = {}; for (const k of Object.keys(S.mix || {})) if (inv[+k] != null) mx[inv[+k]] = S.mix[k]; S.mix = mx;
+    if (S.cur) S.cur.track = inv[S.cur.track] != null ? inv[S.cur.track] : S.primary;
+    if (S.threeTrack >= 0) S.threeTrack = S.primary;
+    S.viewTracksBeforeEdit = null;
   }
   // limita a memória do histórico (~150 MB de texto), mínimo de 10 passos
   function trimUndo(size) {
@@ -1453,15 +1475,15 @@
   function undo() {
     if (S.test) endKeyTest();
     if (!S.undo.length) { toast('Nada para desfazer'); return; }
-    S.redo.push(Ops.snapshot(S.score)); S.redoChg.push(S.chg);
-    S.score = Ops.restore(S.undo.pop(), api.settings); S.chg = S.undoChg.pop() || { key: 0, edited: true };
+    S.redo.push(Ops.snapshot(S.score)); S.redoChg.push(S.chg); const keys0 = trackKeys(S.score);
+    S.score = Ops.restore(S.undo.pop(), api.settings); remapTracks(keys0); S.chg = S.undoChg.pop() || { key: 0, edited: true };
     afterHistory();
   }
   function redo() {
     if (S.test) endKeyTest();
     if (!S.redo.length) { toast('Nada para refazer'); return; }
-    S.undo.push(Ops.snapshot(S.score)); S.undoChg.push(S.chg);
-    S.score = Ops.restore(S.redo.pop(), api.settings); S.chg = S.redoChg.pop() || { key: 0, edited: true };
+    S.undo.push(Ops.snapshot(S.score)); S.undoChg.push(S.chg); const keys0 = trackKeys(S.score);
+    S.score = Ops.restore(S.redo.pop(), api.settings); remapTracks(keys0); S.chg = S.redoChg.pop() || { key: 0, edited: true };
     afterHistory();
   }
   function afterHistory() { Ops.clampCursor(S.score, S.cur); markDirty(); renderKeepScroll(); tbar.setScore(S.score); updateEditor(); refreshTrackUI(); }
@@ -1500,6 +1522,32 @@
     S.primary = S.cur.track;
     if (changed) render();
     updateEditor(); refreshTrackUI();
+  }
+
+  /* ---------- editor para celular (modo edição) ----------
+     A partitura é editada numa cópia leve; ao concluir, só os compassos alterados voltam para a música
+     (tudo o que o editor não mexe fica como estava). Vira um passo só no Desfazer da tela principal. */
+  function openMEdit() {
+    if (!S.score) { toast('Abra ou crie uma música primeiro'); return; }
+    if (!window.TabEditor || window.__legacyEditor) { toggleEdit(true); return; } // __legacyEditor: só testes automáticos antigos
+    if (S.test) { endKeyTest(); toast('Teste de tom encerrado para editar (a música está no tom original)'); }
+    if (S.edit) toggleEdit(false);
+    try { api.stop(); } catch (e) { /* parado */ }
+    if (STEM && STEM.enabled) { try { STEM.disable(); } catch (e) { /* segue */ } }
+    const baseJson = Ops.snapshot(S.score);
+    const apply = sc => { if (!sc) return false; return commit(() => sc, { silent: true }); };
+    document.body.classList.add('medit');
+    TabEditor.open(S.score, {
+      at, settings: api.settings, baseJson, stage: 2, track: S.primary || 0, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
+      sfUrl: new URL('soundfont/sonivox.sf3', location.href).href,
+      onDone: sc => {
+        document.body.classList.remove('medit');
+        if (sc && apply(sc)) toast('Edição aplicada à música. Para guardar, use Salvar.', 'ok', 4500);
+        else { render(); refreshTrackUI(); }
+      },
+      onSave: async sc => { if (apply(sc)) await saveGp(); },
+      onDraft: sc => { try { Store.set('draft', { json: Ops.snapshot(sc), name: S.fileName, time: Date.now(), v: APP_VERSION }).catch(() => { /* sem espaço */ }); } catch (e) { /* sem IndexedDB */ } }
+    });
   }
 
   function cursorBeat() { return S.score ? Ops.getBeat(S.score, S.cur) : null; }
@@ -1704,6 +1752,7 @@
 
   /* ---------------- teclado ---------------- */
   document.addEventListener('keydown', e => {
+    if (window.TabEditor && TabEditor.current()) return;   // o editor de celular trata as próprias teclas
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'select' || tag === 'textarea' || document.querySelector('dialog[open]')) return;
     const ctrl = e.ctrlKey || e.metaKey;
@@ -1711,7 +1760,7 @@
     if (ctrl && (k === 'o' || k === 'O')) { e.preventDefault(); $('fileInput').click(); return; }
     if (ctrl && (k === 's' || k === 'S')) { e.preventDefault(); if (e.shiftKey) saveAsFile(); else saveGp(); return; }
     if (k === ' ' && !ctrl) { e.preventDefault(); if (S.score && S.playerReady) { if (!S.playing) Wake.request(); api.playPause(); } return; }
-    if (!ctrl && (k === 'e' || k === 'E') && !S.edit) { toggleEdit(true); return; }
+    if (!ctrl && (k === 'e' || k === 'E') && !S.edit) { openMEdit(); return; }
     if (!S.edit && !ctrl && (k === 'ArrowLeft' || k === 'ArrowRight') && S.score) { e.preventDefault(); stepNote(k === 'ArrowRight' ? 1 : -1); return; }
     if (!S.edit) return;
     if (ctrl && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
@@ -2880,7 +2929,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     closePopups();
-    ({ open: () => $('fileInput').click(), recent: recentDialog, reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => toggleEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
+    ({ open: () => $('fileInput').click(), recent: recentDialog, reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
   };
 
   /* arrastar e soltar */
@@ -2950,6 +2999,7 @@
       if (!$('loopPanel').hidden && FullView.active) { $('btnLoop').click(); return true; }
       if (FullView.active) { FullView.exit(); return true; }
       if (!$('tracksPanel').hidden) { $('tracksPanel').hidden = true; $('btnTracks').classList.remove('on'); return true; }
+      if (window.TabEditor && TabEditor.current()) { TabEditor.current().api.finish(); return true; }
       if (S.edit) { toggleEdit(false); return true; }
       if (!$('panel3d').hidden) { toggle3d(false); return true; }
       return false;
@@ -2984,6 +3034,6 @@
   // ganchos para testes automatizados
   window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
-    loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
+    loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
 })();
