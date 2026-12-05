@@ -1121,7 +1121,7 @@
       if (d.step) { S.step = d.step; return render(); }
       if (d.root != null) { S.chRoot = +d.root; return renderKbd(); }
       if (d.ctype != null) { S.chType = d.ctype; return renderKbd(); }
-      if (d.dur) { snap(); beat().d = +d.dur; fitBar(T(), S.c.b); return render(); }
+      if (d.dur) { if (selList().length) return rhythmSel(bt => { bt.d = +d.dur; }, 'duração'); snap(); beat().d = +d.dur; fitBar(T(), S.c.b); return render(); }
       if (d.fx) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); snap(); const on = !tg.every(x => x.n.fx && x.n.fx[d.fx]); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (on) x.n.fx[d.fx] = 1; else delete x.n.fx[d.fx]; }); if (on) preview(T(), tg[0].n); return render(); }
       if (d.fxv) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const lv = (Math.max(...tg.map(x => (x.n.fx || {}).vib || 0)) + 1) % 3; snap(); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (lv) x.n.fx.vib = lv; else delete x.n.fx.vib; }); if (lv) preview(T(), tg[0].n); toast(['Vibrato desligado', 'Vibrato leve', 'Vibrato largo'][lv]); return render(); }
       if (d.fxo === 'bend') return openBend();
@@ -1132,8 +1132,8 @@
       if (a === 'rest') { snap(); beat().notes = []; delete beat().chord; render(); }
       else if (a === 'del') del();
       else if (a === 'x') { if (!stringed()) return; snap(); const bt = beat(), n = bt.notes.find(n => n.s === S.c.s); if (n) { n.fx = n.fx || {}; if (n.fx.dead) delete n.fx.dead; else n.fx.dead = 1; } else bt.notes.push(N(S.c.s, 0, { dead: 1 })); render(); }
-      else if (a === 'dot') { snap(); beat().dot = !beat().dot; fitBar(T(), S.c.b); render(); }
-      else if (a === 'tup') { snap(); const bt = beat(); if (bt.tup || bt.tn) { delete bt.tup; delete bt.tn; delete bt.td; } else { bt.tup = 3; bar().splice(S.c.i + 1, 0, B(bt.d, [], { tup: 3, dot: bt.dot }), B(bt.d, [], { tup: 3, dot: bt.dot })); } fitBar(T(), S.c.b, bt.tup ? S.c.i + 2 : S.c.i); render(); toast(bt.tup ? 'Tercina: 3 notas no tempo de 2' : 'Sem tercina'); }
+      else if (a === 'dot') { if (selList().length) { const on = !selList().every(([b, i]) => T().bars[b][i].dot); return rhythmSel(bt => { bt.dot = on; if (!on) delete bt.dd; }, on ? 'ponto' : 'sem ponto'); } snap(); beat().dot = !beat().dot; fitBar(T(), S.c.b); render(); }
+      else if (a === 'tup') { if (selList().length) { const on = !selList().every(([b, i]) => T().bars[b][i].tup || T().bars[b][i].tn); return rhythmSel(bt => { delete bt.tn; delete bt.td; if (on) bt.tup = 3; else delete bt.tup; }, on ? 'tercina' : 'sem tercina'); } snap(); const bt = beat(); if (bt.tup || bt.tn) { delete bt.tup; delete bt.tn; delete bt.td; } else { bt.tup = 3; bar().splice(S.c.i + 1, 0, B(bt.d, [], { tup: 3, dot: bt.dot }), B(bt.d, [], { tup: 3, dot: bt.dot })); } fitBar(T(), S.c.b, bt.tup ? S.c.i + 2 : S.c.i); render(); toast(bt.tup ? 'Tercina: 3 notas no tempo de 2' : 'Sem tercina'); }
       else if (a === 'addbeat') { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); render(); }
       else if (a === 'chord') putChord();
     });
@@ -1142,6 +1142,15 @@
     const sk = (b, i) => b + ':' + i;
     const selHas = (b, i) => !!(S.sel && S.sel.t === S.c.t && S.sel.keys.has(sk(b, i)));
     const selCount = () => S.sel && S.sel.t === S.c.t ? selList().length : 0;
+    // aplica uma mudança de ritmo em todas as batidas marcadas; cada compasso mexido se completa (ou encolhe) depois da última marcada
+    function rhythmSel(fn, what) {
+      const tr = T(), sl = selList(); snap();
+      sl.forEach(([b, i]) => fn(tr.bars[b][i]));
+      const last = {}; sl.forEach(([b, i]) => { last[b] = Math.max(last[b] == null ? -1 : last[b], i); });
+      const over = [];
+      Object.keys(last).forEach(b => { b = +b; fitBar(tr, b, last[b]); const m = BM()[b]; if (!(m && m[3]) && barLenT(tr.bars[b]) > capOf(b) + 1) over.push(b + 1); });
+      render(); toast(sl.length + (sl.length === 1 ? ' batida' : ' batidas') + ': ' + what + (over.length ? ' — ' + (over.length === 1 ? 'o compasso ' : 'os compassos ') + over.join(', ') + ' passou do tamanho (não havia pausa depois para encolher)' : ''));
+    }
     function selClear() { S.sel = { t: S.c.t, keys: new Set(), anchor: null, done: true }; }
     function selFix() { if (!S.sel || S.sel.t !== S.c.t) selClear(); }
     function selList() { if (!S.sel || S.sel.t !== S.c.t) return []; const tr = T(); return [...S.sel.keys].map(k => k.split(':').map(Number)).filter(([b, i]) => tr.bars[b] && tr.bars[b][i]).sort((a, z) => a[0] - z[0] || a[1] - z[1]); }
