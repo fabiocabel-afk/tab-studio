@@ -1,4 +1,4 @@
-/* Tab Studio — backup completo: recentes, favoritos e repertórios (com os arquivos e os ajustes)
+/* Tab Studio — backup completo: recentes, favoritos, minhas edições e repertórios (com os arquivos e os ajustes)
    num único .zip, e restauração sem apagar nada do que já está no aparelho.
    O contador no menu mostra quantas músicas e repertórios mudaram desde o último backup. */
 (function (root) {
@@ -12,11 +12,11 @@
     function askPersist() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* sem suporte */ }); } catch (e) { /* sem suporte */ } }
     async function info() { try { return (await Store.get('backupInfo')) || null; } catch (e) { return null; } }
     async function gather() {
-      const [recent, favs, reps, kept] = await Promise.all([C.getRecent(), C.getFavs(), C.Rep.list(), C.getKept()]);
+      const [recent, favs, reps, kept, mine] = await Promise.all([C.getRecent(), C.getFavs(), C.Rep.list(), C.getKept(), C.getMine()]);
       const ids = new Set();
-      recent.forEach(m => ids.add(m.id)); favs.forEach(m => ids.add(m.id));
+      recent.forEach(m => ids.add(m.id)); favs.forEach(m => ids.add(m.id)); mine.forEach(m => ids.add(m.id));
       reps.forEach(r => r.items.forEach(it => ids.add(it.fid)));
-      return { recent, favs, reps, kept, ids };
+      return { recent, favs, reps, kept, mine, ids };
     }
     /** o que mudou desde o último backup: músicas novas e repertórios criados/alterados */
     async function pending() {
@@ -47,7 +47,7 @@
       let g; try { g = await gather(); } catch (e) { showMsg('Backup não feito', 'Não foi possível ler os dados do app: ' + esc(e.message || e)); return false; }
       if (!g.ids.size && !g.reps.length) { toast('Nada para guardar ainda: abra ou adicione músicas primeiro'); return false; }
       const files = [], paths = {}, missing = [], saved = [];
-      const nameOf = id => { const m = g.recent.find(x => x.id === id) || g.favs.find(x => x.id === id); if (m) return m.name; for (const r of g.reps) { const it = r.items.find(x => x.fid === id); if (it) return it.name || it.title; } return id; };
+      const nameOf = id => { const m = g.recent.find(x => x.id === id) || g.favs.find(x => x.id === id) || g.mine.find(x => x.id === id); if (m) return m.name; for (const r of g.reps) { const it = r.items.find(x => x.fid === id); if (it) return it.name || it.title; } return id; };
       let total = 0;
       for (const id of g.ids) {
         let b = null; try { b = await Store.get('file:' + id); } catch (e) { b = null; }
@@ -59,7 +59,7 @@
       const has = id => id in paths;
       const meta = {
         format: FORMAT, version: 1, app: C.APP_VERSION, created: new Date().toISOString(),
-        recent: g.recent.filter(m => has(m.id)), favs: g.favs.filter(m => has(m.id)),
+        recent: g.recent.filter(m => has(m.id)), favs: g.favs.filter(m => has(m.id)), mine: g.mine.filter(m => has(m.id)),
         reps: g.reps.map(r => Object.assign({}, r, { items: r.items.filter(it => has(it.fid)) })),
         kept: g.kept, files: paths
       };
@@ -67,7 +67,7 @@
       const d = new Date(), pad = n => String(n).padStart(2, '0');
       const fname = 'tab-studio-backup-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.zip';
       const blob = C.zipBlob(files);
-      const intro = 'O backup tem <b>' + plural(saved.length, 'música', 'músicas') + '</b> (recentes, favoritos e repertórios), <b>' + plural(g.reps.length, 'repertório', 'repertórios') + '</b> e os ajustes de cada uma — ' + C.fmtSize(blob.size) + '.' +
+      const intro = 'O backup tem <b>' + plural(saved.length, 'música', 'músicas') + '</b> (recentes, favoritos, minhas edições e repertórios), <b>' + plural(g.reps.length, 'repertório', 'repertórios') + '</b> e os ajustes de cada uma — ' + C.fmtSize(blob.size) + '.' +
         (missing.length ? '<br><br><span class="muted">Ficam de fora (o arquivo não está mais no aparelho): ' + missing.slice(0, 8).map(esc).join(', ') + (missing.length > 8 ? ' e mais ' + (missing.length - 8) : '') + '.</span>' : '') +
         '<br><br>Guarde o arquivo <b>' + esc(fname) + '</b> fora do aparelho (Google Drive, computador, e-mail). Para recuperar: menu › <b>Restaurar backup</b>.';
       let file = null; try { file = new File([blob], fname, { type: 'application/zip' }); } catch (e) { file = null; }
@@ -116,7 +116,7 @@
         } catch (e) { bad.push(path); if (e && /quota|space|espaço/i.test(String(e.message || e.name))) { showMsg('Sem espaço', 'O aparelho ficou sem espaço durante a restauração. O que já foi copiado continua guardado; libere espaço e restaure de novo (nada é duplicado).'); break; } }
       }
       const fix = m => (m && map[m.id]) ? Object.assign({}, m, { id: map[m.id] }) : null;
-      const res = { recent: 0, favs: 0, reps: null };
+      const res = { recent: 0, favs: 0, mine: 0, reps: null };
       try {
         // 2) recentes: junta, mais novos primeiro, até o limite
         const cur = await C.getRecent(), have = new Set(cur.map(m => m.id));
@@ -134,6 +134,11 @@
         res.favs = fa.length;
         await Store.set('favs', fl.concat(fa));
         await C.loadFavIds();
+        // 3b) minhas edições (backups antigos não têm: fica como está)
+        const ml = await C.getMine(), mh = new Set(ml.map(m => m.id));
+        const ma = (meta.mine || []).map(fix).filter(m => m && !mh.has(m.id));
+        res.mine = ma.length;
+        if (ma.length) await Store.set('mine', ml.concat(ma).sort((a, b) => (b.time || 0) - (a.time || 0)));
         // 4) repertórios
         const reps = (meta.reps || []).map(r => Object.assign({}, r, { items: (r.items || []).filter(it => map[it.fid]).map(it => Object.assign({}, it, { fid: map[it.fid] })) }));
         res.reps = await C.Rep.mergeImported(reps);
@@ -154,7 +159,7 @@
       C.updateRecentButton(); askPersist(); refreshBadge();
       const r = res.reps || { added: 0, copies: 0, same: 0 };
       showMsg('Backup restaurado', '<b>' + plural(Object.keys(map).length, 'música', 'músicas') + '</b> conferidas e guardadas.<br>' +
-        'Recentes: ' + plural(res.recent, 'nova', 'novas') + ' · Favoritos: ' + plural(res.favs, 'novo', 'novos') + '<br>' +
+        'Recentes: ' + plural(res.recent, 'nova', 'novas') + ' · Favoritos: ' + plural(res.favs, 'novo', 'novos') + ' · Minhas edições: ' + plural(res.mine, 'nova', 'novas') + '<br>' +
         'Repertórios: ' + plural(r.added, 'novo', 'novos') + (r.copies ? ', ' + plural(r.copies, 'cópia "(backup)"', 'cópias "(backup)"') : '') + (r.same ? ', ' + plural(r.same, 'já existia igual', 'já existiam iguais') : '') +
         (bad.length ? '<br><br><span class="muted">' + plural(bad.length, 'arquivo danificado ficou', 'arquivos danificados ficaram') + ' de fora.</span>' : ''));
       return res;

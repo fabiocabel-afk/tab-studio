@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.33.2';
+  const APP_VERSION = '2.34.0';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -795,9 +795,46 @@
     if (!id) return;
     const inRecent = (await getRecent()).some(x => x.id === id);
     const inFav = (await getFavs()).some(x => x.id === id);
+    const inMine = (await getMine()).some(x => x.id === id);
     const inRep = Rep ? await Rep.usesFile(id) : true; // na dúvida, não apaga
-    if (!inRecent && !inFav && !inRep) await Store.del('file:' + id);
+    if (!inRecent && !inFav && !inMine && !inRep) await Store.del('file:' + id);
   }
+  /* ---------------- minhas edições: as músicas que a pessoa salvou no app (criadas ou editadas)
+     Lista própria: sair dos recentes não apaga nada daqui. Cada música é uma "obra": salvar de novo atualiza a mesma linha. */
+  async function getMine() { try { return (await Store.get('mine')) || []; } catch (e) { return []; } }
+  async function mineFollow(oldId, bytes, name) {
+    const id = hashBytes(bytes), sc = S.score || {};
+    const list = await getMine();
+    let e = list.find(x => x.id === oldId) || list.find(x => x.id === id);
+    if (!e) { e = { id, created: Date.now() }; list.unshift(e); }
+    Object.assign(e, { id, name, title: sc.title || '', artist: sc.artist || '', size: bytes.length, time: Date.now() });
+    const out = [e].concat(list.filter(x => x !== e && x.id !== id));   // a mais recente primeiro, sem repetir
+    await Store.set('file:' + id, bytes);
+    await Store.set('mine', out);
+    if (oldId && oldId !== id) await gcFile(oldId);
+  }
+  async function addCurrentToMine() {
+    if (!S.score) { toast('Abra uma música primeiro'); return false; }
+    if (S.dirty || !S.curBytes) { toast('Salve a música no app primeiro (menu › Salvar no app)'); return false; }
+    try { await mineFollow(null, S.curBytes, S.srcName || (baseName() + '.gp')); toast('Música posta em Minhas edições', 'ok'); return true; }
+    catch (e) { showMsg('Não foi possível', 'A música não entrou em Minhas edições: ' + esc(e.message || e)); return false; }
+  }
+  async function openMine(id) {
+    const m = (await getMine()).find(x => x.id === id); if (!m) return;
+    if (!(await confirmLeave())) return;
+    let bytes = null; try { bytes = await Store.get('file:' + id); } catch (e) { bytes = null; }
+    if (!bytes) { toast('Esse arquivo não está mais guardado no aparelho', 'err'); return; }
+    await openAsRecent(bytes, m.name);   // ao abrir, entra (ou volta) nos recentes como qualquer música
+  }
+  // onde mais a música está guardada (para avisar antes de tirar de Minhas edições)
+  async function whereElse(id) {
+    const w = [];
+    if ((await getRecent()).some(x => x.id === id)) w.push('recentes');
+    if ((await getFavs()).some(x => x.id === id)) w.push('favoritos');
+    if (Rep && await Rep.usesFile(id)) w.push('repertórios');
+    return w;
+  }
+  async function removeMine(id) { await Store.set('mine', (await getMine()).filter(x => x.id !== id)); await gcFile(id); }
   async function updateRecentButton() { const n = (await getRecent()).length; $('wRecent').innerHTML = icon('clock') + '<span>Recentes' + (n ? ' (' + n + ')' : '') + '</span>'; }
   function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0).replace('.', ',') + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB'; }
   // aviso quando o espaço que o navegador dá ao app está quase no fim
@@ -1859,6 +1896,7 @@
     const oldId = curFileId();
     S.curBytes = r.data; S.srcName = name; S.origId = null;
     await favFollow(oldId, r.data, name);
+    try { await mineFollow(oldId, r.data, name); } catch (e) { toast('Salvo, mas não entrou em Minhas edições: ' + (e.message || e), 'err'); }
     if (!S.rep) { S.recId = hashBytes(r.data); if (carry) S.repBase = JSON.parse(JSON.stringify(carry)); }
     if (Rep) Rep.onSaved(r.data);
     toast('Salvo no app: ' + name + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (S.rep ? ' — repertório atualizado' : '') + '. O arquivo de origem não foi alterado; para ter o arquivo, use "Salvar como" ou "Baixar".', 'ok', 6500);
@@ -2933,7 +2971,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     closePopups();
-    ({ open: () => $('fileInput').click(), recent: recentDialog, reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
+    ({ open: () => $('fileInput').click(), recent: recentDialog, mine: () => Rep.openLibrary('mine'), reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
   };
 
   /* arrastar e soltar */
@@ -2974,11 +3012,12 @@
     getFavs, isFav, setFav, openFav, RECENT_MAX, storageWarn, getKept, putKept, cleanSt,
     loadBytes, parseScore, currentBytes, captureSettings, applyPlaySettings, afterMidi, setCountIn,
     zipStore, deliverZip, fileNotDelivered, clearDraft, addRecent, confirmLeave, updateDisk,
+    getMine, openMine, removeMine, whereElse, addCurrentToMine, curFileId,
     openFilePicker: () => $('fileInput').click(), newSong: () => newSongDialog()
   });
   $('btnLib').onclick = () => Rep.openLibrary();
   const Backup = window.makeBackup({ S, Store, $, esc, toast, showMsg, APP_VERSION, FRAMED, Rep, zipBlob, deliverZip, fileNotDelivered, fmtSize, hashBytes,
-    getRecent, getFavs, getKept, putKept, cleanSt, loadFavIds, updateRecentButton, RECENT_MAX });
+    getRecent, getFavs, getMine, getKept, putKept, cleanSt, loadFavIds, updateRecentButton, RECENT_MAX });
   window.TabBackup = Backup;
   if (prefs.fsStrip === undefined) prefs.fsStrip = true;
   const FullView = window.makeFullView({ S, api, at, $, prefs, savePrefs, toast, icon, FRAMED, findAt, msPerTick, scheduleIdle, stepNote, setSpeed, toggle3d, paintRange, fmtTime,

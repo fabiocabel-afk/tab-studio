@@ -1,5 +1,5 @@
 /* Tab Studio — service worker (offline). Troque CACHE a cada versão. */
-const CACHE = 'tabstudio-v2.33.2';
+const CACHE = 'tabstudio-v2.34.0';
 const ASSETS = [
   './', './index.html', './css/app.css', './css/editor.css', './manifest.webmanifest',
   './js/app.js', './js/tabops.js', './js/store.js', './js/wake.js', './js/csel.js', './js/sfedit.js', './js/amptone.js', './js/ampstem.js', './js/rep.js', './js/backup.js', './js/fullview.js', './js/editor.js', './js/transpose.js', './js/trackbar.js', './js/fretboard3d.js', './js/bass3d.js', './js/nylon3d.js', './js/superstrat3d.js', './js/stage3d.js', './js/glcare.js', './js/fretboard2d.js', './js/keyboard2d.js', './js/keyboard3d.js', './js/pianokeys.js', './js/drumkit.js', './js/drums2d.js', './js/drums3d.js', './js/drumlook.js',

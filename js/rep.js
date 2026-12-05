@@ -257,9 +257,10 @@
     const L = { tab: 'recent', repId: null, adding: false };
     function refreshLib() { if ($('dlgLib').open) renderLib(); }
     async function openLibrary(where) {
-      if (where === 'recent' || where === 'reps' || where === 'favs') { L.tab = where; L.repId = null; L.adding = false; }
+      if (where === 'recent' || where === 'reps' || where === 'favs' || where === 'mine') { L.tab = where; L.repId = null; L.adding = false; }
       else if (where && where.rep) { L.tab = 'reps'; L.repId = where.rep; L.adding = false; }
       else if (S.rep) { L.tab = 'reps'; L.repId = S.rep.id; L.adding = false; }
+      else if (L.tab === 'mine') L.tab = 'recent';   // "Minhas edições" só abre pelo menu
       await renderLib();
       const d = $('dlgLib'); if (!d.open) d.showModal();
     }
@@ -270,13 +271,17 @@
         b.classList.toggle('on', b.dataset.tab === L.tab);
         b.onclick = () => { L.tab = b.dataset.tab; L.repId = null; L.adding = false; renderLib(); };
       });
-      fitTabs();
+      // "Minhas edições" (pelo menu) usa a mesma janela, sem as guias
+      const mine = L.tab === 'mine'; tabs.hidden = mine;
+      if (!mine) fitTabs();
       // a janela fica sempre igual: título, as guias e o corpo; só o conteúdo do corpo muda
       const head = $('libHead');
       if (!head.firstChild) {
         head.innerHTML = '<h3>' + icon('lib') + '<span>Músicas</span></h3><button type="button" class="x" data-close title="Fechar">' + icon('close') + '</button>';
         head.querySelector('[data-close]').onclick = closeLib;
       }
+      head.querySelector('h3').innerHTML = mine ? icon('edit') + '<span>Minhas edições</span>' : icon('lib') + '<span>Músicas</span>';
+      if (mine) return drawMine();
       if (L.tab === 'reps' && L.repId) {
         const r = (await list()).find(x => x.id === L.repId);
         if (r) return L.adding ? drawAdd(r) : drawRep(r);
@@ -355,6 +360,29 @@
         return row;
       }, 'Nenhuma música favorita ainda. Toque na estrela (no topo, com a música aberta, ou ao lado de uma música nas listas) para guardar aqui.', 'Buscar nos favoritos (música ou banda)');
       foot.innerHTML = items.length ? '<span class="muted foot-hint">' + plural(items.length, 'favorita', 'favoritas') + '</span>' : '';
+    }
+    async function drawMine() {
+      const foot = $('libFoot');
+      const items = await C.getMine();
+      listWithSearch(items, 'mineList', m => {
+        const row = recentRow(m, 'list');
+        row.querySelector('.rec-open').onclick = () => { closeLib(); C.openMine(m.id); };
+        row.querySelector('.rec-add').onclick = () => pickRep('"' + m.name + '"', () => itemFromRecent(m));
+        const x = row.querySelector('.x'); x.title = 'Tirar de Minhas edições';
+        x.onclick = async () => {
+          const w = await C.whereElse(m.id);
+          const txt = w.length
+            ? 'Tirar <b>' + esc(m.name) + '</b> de Minhas edições? Ela continua guardada em: ' + w.join(', ') + '.'
+            : 'Tirar <b>' + esc(m.name) + '</b> de Minhas edições?<br><br><b>Atenção:</b> ela não está nos recentes, nos favoritos nem em repertórios — sai do app de vez. Se quiser guardar, use antes "Salvar como arquivo" ou o backup.';
+          if (!(await confirmDlg('Minhas edições', txt, w.length ? 'Tirar' : 'Tirar e apagar'))) return;
+          await C.removeMine(m.id); toast('Tirada de Minhas edições'); drawMine();
+        };
+        wireStar(row, m);
+        return row;
+      }, 'Nenhuma edição ainda. Quando você cria ou edita uma música e usa <b>Salvar no app</b>, ela aparece aqui — mesmo que saia dos recentes.', 'Buscar nas minhas edições (música ou banda)');
+      const cid = S.score && C.curFileId ? C.curFileId() : null, canAdd = S.score && !(cid && items.some(m => m.id === cid));
+      foot.innerHTML = (canAdd ? '<button type="button" class="btn" id="mineAdd">' + icon('plus') + 'Pôr a música aberta aqui</button>' : '') + '<span class="muted foot-hint">' + (items.length ? plural(items.length, 'música', 'músicas') + ' · ' : '') + 'a mais recente primeiro</span>';
+      if ($('mineAdd')) $('mineAdd').onclick = async () => { if (await C.addCurrentToMine()) drawMine(); };
     }
     async function drawRecent() {
       const foot = $('libFoot');
