@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.35.0';
+  const APP_VERSION = '2.35.1';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -1499,6 +1499,7 @@
     if (map.length === keys0.length && map.every((o, i) => o === i)) return;
     const inv = {}; map.forEach((o, i) => { if (o >= 0) inv[o] = i; });
     const vis = (S.tracks || []).map(o => inv[o]).filter(x => x != null);
+    map.forEach((o, i) => { if (o < 0) vis.push(i); });   // trilha nova (do editor): já aparece na tela
     S.primary = inv[S.primary] != null ? inv[S.primary] : (vis.length ? vis[0] : 0);
     if (!vis.includes(S.primary)) vis.push(S.primary);
     S.tracks = vis.sort((a, b) => a - b);
@@ -1583,8 +1584,10 @@
       sfUrl: new URL('soundfont/sonivox.sf3', location.href).href,
       onDone: sc => {
         document.body.classList.remove('medit');
-        if (sc && apply(sc)) toast('Edição aplicada à música. Para guardar, use Salvar.', 'ok', 4500);
-        else { render(); refreshTrackUI(); }
+        // concluir guarda a música no app (Minhas edições + recentes): o trabalho não fica só no rascunho
+        const changed = !!(sc && apply(sc));
+        if (!changed) { render(); refreshTrackUI(); }
+        if (changed || S.dirty) saveGp({ quiet: true });
       },
       onSave: async sc => { if (apply(sc)) await saveGp(); },
       onDraft: sc => { try { Store.set('draft', { json: Ops.snapshot(sc), name: S.fileName, time: Date.now(), v: APP_VERSION }).catch(() => { /* sem espaço */ }); } catch (e) { /* sem IndexedDB */ } }
@@ -1879,7 +1882,8 @@
       S.origKept = true;
     } catch (e) { /* segue: o arquivo de origem continua no aparelho */ }
   }
-  async function saveGp() {
+  async function saveGp(opt) {
+    const quiet = !!(opt && opt.quiet);
     if (!S.score) { toast('Nada para salvar'); return false; }
     if (!(await settleKeyTest())) return false;
     const r = exportChecked(); if (!r) return false;
@@ -1899,7 +1903,8 @@
     try { await mineFollow(oldId, r.data, name); } catch (e) { toast('Salvo, mas não entrou em Minhas edições: ' + (e.message || e), 'err'); }
     if (!S.rep) { S.recId = hashBytes(r.data); if (carry) S.repBase = JSON.parse(JSON.stringify(carry)); }
     if (Rep) Rep.onSaved(r.data);
-    toast('Salvo no app: ' + name + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (S.rep ? ' — repertório atualizado' : '') + '. O arquivo de origem não foi alterado; para ter o arquivo, use "Salvar como" ou "Baixar".', 'ok', 6500);
+    if (quiet) toast('Salvo em Minhas edições: ' + name + (S.rep ? ' — repertório atualizado' : ''), 'ok', 3500);
+    else toast('Salvo no app: ' + name + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (S.rep ? ' — repertório atualizado' : '') + '. Está em Minhas edições (menu). O arquivo de origem não foi alterado; para ter o arquivo, use "Salvar como" ou "Baixar".', 'ok', 6500);
     return true;
   }
   async function saveAsFile() {
@@ -2042,7 +2047,7 @@
       box.innerHTML = '<b>Rascunho não salvo encontrado</b><div class="muted">' + esc(d.name || 'Sem título') + ' — ' + new Date(d.time).toLocaleString('pt-BR') + '</div><div class="row"><button class="btn primary sm" id="dRec">Recuperar</button><button class="btn sm danger" id="dDel">Descartar</button></div>';
       box.hidden = false;
       $('dRec').onclick = () => {
-        try { const sc = Ops.restore(d.json, api.settings); setScore(sc, { name: d.name, dirty: true }); updateTitle(); toast('Rascunho recuperado — lembre de salvar', 'ok'); }
+        try { const sc = Ops.restore(d.json, api.settings); setScore(sc, { name: d.name, dirty: true }); updateTitle(); toast('Rascunho recuperado', 'ok'); setTimeout(() => { if (S.score === sc) saveGp({ quiet: true }); }, 400); }
         catch (e) { showMsg('Não foi possível recuperar', esc(e.message)); }
       };
       $('dDel').onclick = async () => { if (await confirmDlg('Descartar rascunho', 'Apagar o rascunho não salvo? Isso não pode ser desfeito.', 'Apagar')) { clearDraft(); box.hidden = true; } };

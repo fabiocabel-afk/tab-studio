@@ -681,6 +681,9 @@
         L.scoreTop = y + Math.min(84, Math.max(32, (hi - 8) * HS + 34)); L.scoreBot = L.scoreTop + 8 * HS; y = L.scoreBot + Math.min(70, Math.max(32, -lo * HS + 30));
       }
       if (showTab) { L.tabTop = y + (showScore ? 24 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
+      // outras trilhas: uma linha fina para cada (até 4), mostrando onde elas têm notas nestes compassos
+      const ot = S.tracks.map((t, k) => k).filter(k => k !== S.c.t).slice(0, 4);
+      if (ot.length) { L.ot = ot; L.otTop = y + 4; y = L.otTop + ot.length * 15 + 2; }
       L.h = Math.max(y, 213); return L;
     }
     // posição das batidas dentro de um compasso de largura bw
@@ -775,6 +778,12 @@
         });
         h += drawStems(stems, bb, bi, L, ink);
       }
+      if (L.ot) L.ot.forEach((k, r) => {
+        const t2 = S.tracks[k], yy = L.otTop + r * 15 + 7;
+        h += `<g class="otrow" data-ot="${k}"><rect x="2" y="${yy - 6.5}" width="${W - 4}" height="13" rx="6.5" fill="${t2.color}" opacity=".1"/><circle cx="8" cy="${yy}" r="3.5" fill="${t2.color}"/><text x="14" y="${yy + 2.6}" font-size="7" font-weight="700" fill="#5b4d73">${esc((t2.name || '').slice(0, 2))}</text>`;
+        for (const g of G.bars) { const bb2 = t2.bars[g.b]; if (!bb2) continue; const xs2 = beatXs(bb2, g.w); bb2.forEach((bt, i) => { if (bt.notes.length) h += `<rect class="otnote" x="${g.x0 + xs2[i] - 3}" y="${yy - 3}" width="6" height="6" rx="1.5" fill="${t2.color}"/>`; }); }
+        h += '</g>';
+      });
       if (L.showTab) {   // palm mute: um "PM" por grupo, com linha tracejada
         let g0 = null; const pmY = L.tabTop - 26, flush = (xe) => { if (g0 == null) return; h += `<text class="pmlab" x="${g0 - 6}" y="${pmY + 3}" font-size="7.5" font-weight="700" fill="#6b5a86">PM</text>` + (xe - g0 > 16 ? `<line x1="${g0 + 8}" x2="${xe}" y1="${pmY}" y2="${pmY}" stroke="#6b5a86" stroke-dasharray="2 2"/>` : ''); g0 = null; };
         vis.forEach((v, q) => { const pm = v.bt.notes.some(n => n.fx && n.fx.pm); if (pm && g0 == null) g0 = v.x; if (!pm) flush(vis[q - 1] ? vis[q - 1].x + 4 : v.x); });
@@ -889,7 +898,8 @@
     function tapAt(ev) {
       if (S.play) stopPlay();
       const svg = $('svg'), r = svg.getBoundingClientRect(), k = W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, L = layout(), tr = T();
-          if (G.plusX && x > G.plusX - 16) return addBarEnd();
+          if (L.ot && y >= L.otTop - 2) { const k = L.ot[Math.floor((y - L.otTop) / 15)]; if (k != null) { goTrack(k); render(); return toast('Trilha: ' + T().name); } return; }
+      if (G.plusX && x > G.plusX - 16) return addBarEnd();
       const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return; const bi = g.b;
       const xs = g.xs.map(v => v + g.x0); let best = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
       S.c.b = bi; S.c.i = best; S.move = false;
@@ -937,7 +947,20 @@
     }
     const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
     // atalho na pauta: nova batida logo depois da do cursor (mesma duração); as pausas do fim se ajustam
-    function newBeatHere() { if (S.play) stopPlay(); snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); syncCursorFromBeat(); render(); }
+    function newBeatHere() {
+      if (S.play) stopPlay();
+      const tr = T(), bb = bar(), d = beat().d, m = BM()[S.c.b];
+      let e = S.c.i + 1; while (e < bb.length && !bb[e].notes.length && !bb[e].tup && !bb[e].tn && !bb[e].chord) e++;
+      const free = (m && m[3]) ? 1e9 : capOf(S.c.b) - (barLenT(bb) - barLenT(bb.slice(S.c.i + 1, e)));
+      snap();
+      if (ATS.tk(B(d)) <= free + 1) { bb.splice(S.c.i + 1, 0, B(d)); S.c.i++; fitBar(tr, S.c.b); }
+      else {   // o compasso está cheio: a batida nova vai para o começo do próximo (cria o compasso se for o último)
+        const nb = S.c.b + 1; if (nb >= tr.bars.length) insertBars(nb, 1);
+        tr.bars[nb].splice(0, 0, B(d)); S.c.b = nb; S.c.i = 0; fitBar(tr, nb, 0);
+        toast('Compasso cheio: a batida nova foi para o compasso ' + (nb + 1));
+      }
+      syncCursorFromBeat(); render();
+    }
     function addBarEnd() { if (S.play) stopPlay(); snap(); const at = T().bars.length; insertBars(at, 1); S.c.b = at; S.c.i = 0; syncCursorFromBeat(); render(); toast('Compasso ' + (at + 1) + ' criado'); }
     function barMenu(view) {
       if (S.play) stopPlay();
