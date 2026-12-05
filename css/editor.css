@@ -262,3 +262,8 @@
 #edm .bs .bmq b { min-width: 26px; text-align: center; color: var(--txt); font-size: 16px; }
 #edm .c5 #barBtn { white-space: nowrap; }
 #edm .octrow button:disabled { opacity: .35; }
+#edm .ic.nbeat { margin-left: auto; background: var(--pri); border-color: var(--pri); color: #fff; font-size: 17px; display: flex; align-items: center; justify-content: center; gap: 0; }
+#edm .ic.nbeat b { font-size: 12px; margin-left: -1px; vertical-align: super; }
+#edm .ic.nbeat + .ic.info { margin-left: 6px; }
+#edm .ibar .chip { flex: 0 1 auto; min-width: 40px; }
+#edm .ibar .ic:not(.info) { width: 32px; }

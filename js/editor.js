@@ -286,7 +286,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -680,7 +680,7 @@
         if (tr.kind !== 'drum') { const p0 = S.win || 0; for (let k = 0; k < 3; k++) (tr.bars[p0 + k] || []).forEach(bt => bt.notes.forEach(n => { const v = stepOf(tr, pitchOf(tr, n)) - REF[tr.clef]; if (v > hi) hi = v; if (v < lo) lo = v; })); }
         L.scoreTop = y + Math.min(84, Math.max(32, (hi - 8) * HS + 34)); L.scoreBot = L.scoreTop + 8 * HS; y = L.scoreBot + Math.min(70, Math.max(32, -lo * HS + 30));
       }
-      if (showTab) { L.tabTop = y + (showScore ? 24 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + 18; }
+      if (showTab) { L.tabTop = y + (showScore ? 24 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
       L.h = Math.max(y, 213); return L;
     }
     // posição das batidas dentro de um compasso de largura bw
@@ -726,6 +726,7 @@
         { let acc = 0, gs = -1, unit = 0; const yT = L.showScore ? L.scoreTop - 13 : L.tabTop - 34;
           bb.forEach((bt, i) => { if (!bt.tup) { acc = 0; gs = -1; return; } const u = (1 / bt.d) * (bt.dot ? 1.5 : 1); if (gs < 0) { gs = i; unit = u; acc = 0; } acc += u;
             if (acc >= unit * 3 - 1e-6 || i === bb.length - 1 || !bb[i + 1].tup) { const xa = x0 + xs[gs] - 5, xb = x0 + xs[i] + 5; h += `<path class="tupl" d="M${xa} ${yT + 4}V${yT}H${xb}V${yT + 4}" fill="none" stroke="#6b5a86" stroke-width=".9"/><text x="${(xa + xb) / 2}" y="${yT - 1.5}" font-size="8.5" font-style="italic" font-weight="700" text-anchor="middle" fill="#6b5a86" stroke="#f7f4fb" stroke-width="3" paint-order="stroke">3</text>`; gs = -1; acc = 0; } }); }
+        const stems = [];
         bb.forEach((bt, i) => {
           const x = x0 + xs[i], cur = bi === S.c.b && i === S.c.i && !S.play, playing = S.play && S.play.b === bi && S.play.i === i;
           if (bt.wh) h += `<text class="whlab" x="${x}" y="${(L.showTab ? L.tabTop - 34 : L.scoreTop - 24)}" font-size="8" text-anchor="middle" fill="#b0399a">alav. ${whLabel(bt.wh)}</text>`;
@@ -742,7 +743,7 @@
             if (!bt.notes.length) h += restGlyph(x, L.scoreTop + 4 * HS, bt.d);
             else if (drumT) {
               for (const n of bt.notes) { const y = L.scoreBot - DRUMPOS[n.p] * HS; h += DRUMX[n.p] ? `<path d="M${x - 3.5} ${y - 3.5}l7 7M${x + 3.5} ${y - 3.5}l-7 7" stroke="${ink}" stroke-width="1.5"/>` : `<ellipse cx="${x}" cy="${y}" rx="4.3" ry="3.3" fill="${ink}" transform="rotate(-20 ${x} ${y})"/>`; if (n.p === 'crash') h += ledger(x, L.scoreBot, 12); }
-              const ys = bt.notes.map(n => L.scoreBot - DRUMPOS[n.p] * HS); h += `<line x1="${x + 4}" y1="${Math.min(...ys)}" x2="${x + 4}" y2="${Math.min(...ys) - 22}" stroke="${ink}"/>`;
+              const ys = bt.notes.map(n => L.scoreBot - DRUMPOS[n.p] * HS); if (bt.d >= 2) stems.push({ i, x, minY: Math.min(...ys), maxY: Math.max(...ys), d: bt.d, drum: true });
             } else {
               const ref = REF[tr.clef]; let minY = 1e9, maxY = -1e9;
               for (const n of bt.notes) {
@@ -753,7 +754,7 @@
                 if (accOf(m)) h += `<text x="${x - 13}" y="${y + 4}" font-size="11" fill="${c}">♯</text>`;
                 if (bt.dot) h += `<circle cx="${x + 8}" cy="${y}" r="1.4" fill="${ink}"/>`;
               }
-              if (bt.d >= 2) { const up = (minY + maxY) / 2 > L.scoreTop + 4 * HS; h += up ? `<line x1="${x + 4.2}" y1="${maxY}" x2="${x + 4.2}" y2="${minY - 24}" stroke="${ink}"/>` + flags(x + 4.2, minY - 24, bt.d, 1) : `<line x1="${x - 4.2}" y1="${minY}" x2="${x - 4.2}" y2="${maxY + 24}" stroke="${ink}"/>` + flags(x - 4.2, maxY + 24, bt.d, -1); }
+              if (bt.d >= 2) stems.push({ i, x, minY, maxY, d: bt.d });
             }
           }
           if (L.showTab) {
@@ -767,10 +768,12 @@
               if (fx.vib) { const xe = fx.ring ? nextOn(bi, i, n.s, true) : Math.max(x + 14, nextOn(bi, i, n.s, false)), a = fx.vib > 1 ? 3.2 : 1.8, pd = fx.vib > 1 ? 4 : 3; let d = `M${x - 4} ${L.tabTop - 17}`; for (let xx = x - 4, up = 1; xx < xe; xx += pd, up = -up) d += `q${pd / 2} ${-a * up} ${pd} 0`; h += `<path class="vibline" d="${d}" fill="none" stroke="#6b5a86" stroke-width="${fx.vib > 1 ? 1.6 : 1.1}"/>`; }
             }
             if (!bt.notes.length) h += `<text x="${x}" y="${(L.tabTop + L.tabBot) / 2 + 3}" font-size="9" text-anchor="middle" fill="#9a8fb0">𝄽</text>`;
+            else if (!L.showScore && bt.d >= 2) stems.push({ i, x, d: bt.d, tab: true });   // só tablatura: o ritmo vai embaixo
           }
           if (cur && S.focus === 'tab' && L.showTab) h += `<rect x="${x - 9}" y="${L.tabTop + S.c.s * L.sgap - 7}" width="18" height="14" rx="4" fill="none" stroke="${curCol}" stroke-width="2"/>`;
           if (cur && S.focus === 'score' && L.showScore && !drumT) { const y = L.scoreBot - (S.c.step - REF[tr.clef]) * HS; h += `<ellipse cx="${x}" cy="${y}" rx="7.5" ry="5.5" fill="none" stroke="${curCol}" stroke-width="2"/>`; }
         });
+        h += drawStems(stems, bb, bi, L, ink);
       }
       if (L.showTab) {   // palm mute: um "PM" por grupo, com linha tracejada
         let g0 = null; const pmY = L.tabTop - 26, flush = (xe) => { if (g0 == null) return; h += `<text class="pmlab" x="${g0 - 6}" y="${pmY + 3}" font-size="7.5" font-weight="700" fill="#6b5a86">PM</text>` + (xe - g0 > 16 ? `<line x1="${g0 + 8}" x2="${xe}" y1="${pmY}" y2="${pmY}" stroke="#6b5a86" stroke-dasharray="2 2"/>` : ''); g0 = null; };
@@ -783,9 +786,6 @@
         tr.tuning.forEach((m, j) => { lines += `<text x="5" y="${L.tabTop + j * L.sgap + 3.5}" font-size="8.5" fill="#8e82a3">${CIF[m % 12]}</text>`; }); }
       if (L.showScore) lines += drumT ? `<rect x="10" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/><rect x="15" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/>` : `<text x="4" y="${L.scoreBot - 1}" font-size="30" fill="${ink}" font-family="serif">${tr.clef === 'bass' ? '𝄢' : '𝄞'}</text>`;
       lines += `<line x1="${PADL}" y1="${L.showScore ? L.scoreTop : L.tabTop}" x2="${PADL}" y2="${L.showTab ? L.tabBot : L.scoreBot}" stroke="${lineC}"/>`;
-      G.nb = null; const gc = !S.play && S.padMode !== 'sel' ? G.bars.find(q => q.b === S.c.b) : null;
-      if (gc) { const top = L.showScore ? L.scoreTop : L.tabTop, x1 = gc.x0 + gc.w - 3, x0 = x1 - 46, y0 = top - 22, y1 = y0 + 17; G.nb = { x0, x1, y0, y1 };
-        h += `<g class="nbeat"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="7.5" fill="#642A90"/><text x="${(x0 + x1) / 2}" y="${y0 + 12}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">+ batida</text></g>`; }
       if (G.plusX) { const ya = L.showScore ? L.scoreTop : L.tabTop, yb = L.showTab ? L.tabBot : L.scoreBot, cy = (ya + yb) / 2;
         h += `<g class="addbar"><circle cx="${G.plusX}" cy="${cy}" r="12" fill="#642A90"/><path d="M${G.plusX - 6} ${cy}h12M${G.plusX} ${cy - 6}v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g>`; }
       svg.innerHTML = lines + h;
@@ -819,6 +819,53 @@
     const durName = bt => ({ 1: 'semibreve', 2: 'mínima', 4: 'semínima', 8: 'colcheia', 16: 'semicolcheia', 32: 'fusa' }[bt.d] || '') + (bt.dot ? ' pontuada' : '') + (bt.tup ? ' (tercina)' : '');
     function ledger(x, bot, step) { return `<line x1="${x - 7}" x2="${x + 7}" y1="${bot - step * HS}" y2="${bot - step * HS}" stroke="#1d1729"/>`; }
     function ledgers(x, st, ref, bot) { let s = ''; for (let k = ref - 2; k >= st; k -= 2) s += ledger(x, bot, k - ref); for (let k = ref + 10; k <= st; k += 2) s += ledger(x, bot, k - ref); return s; }
+    /* hastes: colcheias (e menores) do mesmo tempo ficam ligadas por barras; a nota sozinha leva bandeirinha.
+       Só tablatura: o ritmo (hastes e barras) aparece embaixo das cordas. */
+    function drawStems(stems, bb, bi, L, ink) {
+      if (!stems.length) return '';
+      const lev = d => d >= 64 ? 4 : d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0;
+      const pos = []; let acc = 0; bb.forEach((bt, k) => { pos[k] = acc; acc += ATS.tk(bt); });
+      const m = (S.song._bm && S.song._bm[bi]) || [-1, 4, 4], win = m[2] === 8 && m[1] % 3 === 0 && m[1] > 3 ? 1440 : 960;   // 6/8, 9/8, 12/8: grupos de 3 colcheias
+      const groups = []; let g = [];
+      stems.forEach(st => {
+        const pv = g[g.length - 1];
+        if (lev(st.d) < 1) { if (g.length) groups.push(g); g = []; groups.push([st]); return; }
+        if (pv && (st.i !== pv.i + 1 || Math.floor(pos[st.i] / win + 1e-6) !== Math.floor(pos[pv.i] / win + 1e-6))) { groups.push(g); g = []; }
+        g.push(st);
+      });
+      if (g.length) groups.push(g);
+      const mid = L.scoreTop + 4 * HS, rTop = L.tabBot + 7, rLen = 24;
+      let out = '';
+      for (const gr of groups) {
+        const tab = gr[0].tab, drum = gr[0].drum;
+        const up = tab ? false : drum ? true : gr.reduce((a, q) => a + (q.minY + q.maxY) / 2, 0) / gr.length > mid;
+        const sx = q => tab ? q.x : up ? q.x + (drum ? 4 : 4.2) : q.x - 4.2;
+        const from = q => tab ? rTop : up ? q.maxY : q.minY;
+        const ideal = q => tab ? rTop + rLen : up ? q.minY - 24 : q.maxY + 24;
+        if (gr.length === 1) {
+          const q = gr[0], e = ideal(q);
+          out += `<line class="stem" x1="${sx(q)}" y1="${from(q)}" x2="${sx(q)}" y2="${e}" stroke="${ink}"/>` + flags(sx(q), e, q.d, up ? 1 : -1);
+          if (tab && bb[q.i].dot) out += `<circle cx="${q.x + 5}" cy="${e - 3}" r="1.4" fill="${ink}"/>`;
+          continue;
+        }
+        const a = gr[0], z = gr[gr.length - 1], xa = sx(a), xb = sx(z);
+        let y1 = ideal(a), y2 = ideal(z); const lim = 7; if (y2 - y1 > lim) y2 = y1 + lim; if (y1 - y2 > lim) y2 = y1 - lim;
+        const by = x => xb === xa ? y1 : y1 + (y2 - y1) * (x - xa) / (xb - xa);
+        if (!tab) { let sh = 0; for (const q of gr) { const need = up ? (q.minY - 19) - by(sx(q)) : by(sx(q)) - (q.maxY + 19); if (need < sh) sh = need; } y1 += up ? sh : -sh; y2 += up ? sh : -sh; }
+        for (const q of gr) { out += `<line class="stem" x1="${sx(q)}" y1="${from(q)}" x2="${sx(q)}" y2="${by(sx(q))}" stroke="${ink}"/>`; if (tab && bb[q.i].dot) out += `<circle cx="${q.x + 4}" cy="${by(sx(q)) - 7}" r="1.4" fill="${ink}"/>`; }
+        const bar = (xs1, xs2, k) => { const o = (k - 1) * 5.2 * (up ? 1 : -1), t = 3.1 * (up ? 1 : -1), ya = by(xs1) + o, yb = by(xs2) + o; return `<path class="beam" d="M${xs1} ${ya}L${xs2} ${yb}L${xs2} ${yb + t}L${xs1} ${ya + t}Z" fill="${ink}"/>`; };
+        out += bar(xa, xb, 1);
+        const L2 = gr.map(q => lev(q.d));
+        for (let k = 2; k <= 4; k++) for (let j = 0; j < gr.length; j++) {   // barras de baixo: uma por trecho seguido; nota sozinha ganha um toquinho
+          if (L2[j] < k) continue;
+          let e = j; while (e + 1 < gr.length && L2[e + 1] >= k) e++;
+          if (e > j) out += bar(sx(gr[j]), sx(gr[e]), k);
+          else { const q = gr[j], dx = j + 1 < gr.length ? 7 : -7; out += bar(Math.min(sx(q), sx(q) + dx), Math.max(sx(q), sx(q) + dx), k); }
+          j = e;
+        }
+      }
+      return out;
+    }
     function flags(x, y, d, dir) { let s = ''; const n = d >= 32 ? 3 : d >= 16 ? 2 : d >= 8 ? 1 : 0; for (let k = 0; k < n; k++) s += `<path d="M${x} ${y + dir * k * 6} q 7 ${dir * 5} 6 ${dir * 13}" fill="none" stroke="#1d1729" stroke-width="1.3"/>`; return s; }
     function restGlyph(x, y, d) { return d <= 2 ? `<rect x="${x - 5}" y="${y - (d === 1 ? 4 : 0)}" width="10" height="4" fill="#1d1729"/>` : `<path d="M${x - 2} ${y - 9} l5 5 -4 4 5 5 -6 -2 2 6" fill="none" stroke="#1d1729" stroke-width="1.6"/>`; }
 
@@ -842,8 +889,7 @@
     function tapAt(ev) {
       if (S.play) stopPlay();
       const svg = $('svg'), r = svg.getBoundingClientRect(), k = W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, L = layout(), tr = T();
-      if (G.nb && x >= G.nb.x0 - 6 && x <= G.nb.x1 + 6 && y >= G.nb.y0 - 7 && y <= G.nb.y1 + 7) return newBeatHere();
-      if (G.plusX && x > G.plusX - 16) return addBarEnd();
+          if (G.plusX && x > G.plusX - 16) return addBarEnd();
       const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return; const bi = g.b;
       const xs = g.xs.map(v => v + g.x0); let best = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
       S.c.b = bi; S.c.i = best; S.move = false;
@@ -891,7 +937,7 @@
     }
     const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
     // atalho na pauta: nova batida logo depois da do cursor (mesma duração); as pausas do fim se ajustam
-    function newBeatHere() { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); syncCursorFromBeat(); render(); }
+    function newBeatHere() { if (S.play) stopPlay(); snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); syncCursorFromBeat(); render(); }
     function addBarEnd() { if (S.play) stopPlay(); snap(); const at = T().bars.length; insertBars(at, 1); S.c.b = at; S.c.i = 0; syncCursorFromBeat(); render(); toast('Compasso ' + (at + 1) + ' criado'); }
     function barMenu(view) {
       if (S.play) stopPlay();
@@ -947,6 +993,7 @@
       const m = e.target.closest('[data-bm]'); if (m) barAct(m.dataset.bm);
     });
     $('barBtn').onclick = () => barMenu();
+    $('nbBtn').onclick = () => newBeatHere();
     function goBeat(dir) {
       const tr = T(); let { b, i } = S.c; i += dir;
       if (i < 0) { if (b === 0) return nope(); b--; i = tr.bars[b].length - 1; }
@@ -1360,7 +1407,7 @@
     }
     function helpSheet() {
       const L = [['✎', '<b>Notas</b>: a cruz anda pelas notas; o botão do meio liga o <b>mover</b> (laranja)'], ['⇅', '<b>Compasso e trilha</b>: ◀▶ troca de compasso, ▲▼ troca de trilha, meio edita a trilha'], ['⬚', '<b>Selecionar</b> um trecho para copiar, colar, apagar, transpor ou dar efeito em tudo'],
-        ['▶', '<b>Ouvir</b> a partir do cursor. <b>Segure</b> para escolher entre só esta trilha e todas'], ['↶ ↷', '<b>Desfazer / refazer</b> — o número mostra quantos passos dá para voltar'], ['⌫', '<b>Apagar</b> a nota do cursor (sem nota: esvazia a batida)'],
+        ['▶', '<b>Ouvir</b> a partir do cursor. <b>Segure</b> para escolher entre só esta trilha e todas'], ['↶ ↷', '<b>Desfazer / refazer</b> — o número mostra quantos passos dá para voltar'], ['⌫', '<b>Apagar</b> a nota do cursor (sem nota: esvazia a batida)'], ['♪+', '<b>Nova batida</b> logo depois da do cursor, com a mesma duração; o cursor já vai para ela'],
         ['♯', '<b>Tom e escala</b> que colorem as teclas e guiam o mover e o transpor'], ['☰', 'Toque no <b>nome da trilha</b> (em cima) para ver todas, ir até elas e mudar a ordem'], ['✋', '<b>Segure qualquer botão</b> por meio segundo para ver o que ele faz'], ['👆', '<b>Arraste na pauta</b>: ◀▶ compasso, ▲▼ trilha. Toque para levar o cursor']];
       openBS(`<h3>O que cada ícone faz</h3><div class="helpl">${L.map(([i, t]) => `<span>${i}</span><div>${t}</div>`).join('')}</div>
         <label>Quando você apertar ▶ (ouvir), tocar:</label><div class="seg" id="hearSeg"><button data-v="one" class="${S.hear === 'one' ? 'on' : ''}">Só esta trilha</button><button data-v="all" class="${S.hear === 'all' ? 'on' : ''}">Todas as trilhas</button></div><p class="hint" style="margin-top:6px">"Só esta trilha" toca só o instrumento que você está editando (bom para conferir as notas). "Todas as trilhas" toca a banda inteira. Com "todas", aparece a etiqueta <b>todas</b> no botão ▶.</p>
@@ -1609,6 +1656,7 @@
       if (id === 'redoBtn') return T_('↷', 'Refazer', `Refaz o que você desfez (agora: <b>${S.redo.length}</b>). Se você fizer uma mudança nova, o refazer é zerado.`);
       if (id === 'delBtn') return T_('⌫', 'Apagar', 'Apaga a nota do cursor. Se não tiver nota na corda do cursor, esvazia a batida inteira (vira pausa).');
       if (id === 'keyChip') return T_('♯', 'Tom e escala', `Agora: <b>${NAMES[S.root]} · ${S.scale}</b>. Colore as teclas (laranja = tônica, roxo = escala, apagado = fora) e guia o mover e o transpor "no tom".`);
+      if (id === 'nbBtn') return T_('♪+', 'Nova batida', 'Cria a batida seguinte, logo depois da do cursor, com a mesma duração, e leva o cursor para ela — é só tocar a casa (ou a tecla) em seguida. As pausas do fim do compasso se ajustam sozinhas.');
       if (id === 'infoBtn') return T_('i', 'Ajuda', 'Mostra a lista de todos os ícones. Dica: segure qualquer botão para ver só a explicação dele.');
       if (el.closest('#pad')) {
         if (d.d === 'mid') return pm === 'nav' ? T_('⇅', 'Meio: editar a trilha', 'Abre nome, cor, instrumento e afinação da trilha atual.') : pm === 'sel' ? T_('⬚', 'Meio: marcar', 'Marca ou desmarca a batida do cursor na seleção.') : T_('✥', 'Meio: mover', 'Liga/desliga o mover (fica laranja). Ligado, ▲▼ muda a nota de corda (tab) ou de altura (partitura) e ◀▶ troca a nota de batida.');
