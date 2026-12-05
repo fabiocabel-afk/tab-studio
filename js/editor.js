@@ -614,13 +614,14 @@
       cancelAnimationFrame(raf);
       if (cut !== false && S.play) { S.c.b = S.play.b; S.c.i = S.play.i; S.move = false; syncCursorFromBeat(); }   // parar = cursor fica onde a música parou
       if (S.play && S.play.at && AT.synth) { AT.posFn = null; try { AT.synth.stop(); } catch (e) { /* ok */ } }
-      S.play = null;
+      S.play = null; try { if (window.TabWake) window.TabWake.release(); } catch (e) { /* ok */ }
       if (cut !== false && master) { try { master.disconnect(); } catch (e) { /* ok */ } master = null; }
       $('playBtn').firstChild.textContent = '▶'; $('playBtn').classList.remove('stop'); render();
     }
     function play() {
       if (S.play) return stopPlay();
       if (playWait) return;
+      try { if (window.TabWake) window.TabWake.request(); } catch (e) { /* ok */ }   // tela não apaga enquanto toca
       if (AT.st === 'ready') return playAT();
       if (AT.st !== 'fail') { playWait = true; toast('Carregando o som do app…'); $('playBtn').firstChild.textContent = '…'; atLoad().then(() => { playWait = false; $('playBtn').firstChild.textContent = '▶'; if (AT.st === 'ready') playAT(); else { toast('Som do app indisponível — usando o som simples'); playOld(); } }); return; }
       playOld();
@@ -782,6 +783,9 @@
         tr.tuning.forEach((m, j) => { lines += `<text x="5" y="${L.tabTop + j * L.sgap + 3.5}" font-size="8.5" fill="#8e82a3">${CIF[m % 12]}</text>`; }); }
       if (L.showScore) lines += drumT ? `<rect x="10" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/><rect x="15" y="${L.scoreTop + 8}" width="2.5" height="16" fill="${ink}"/>` : `<text x="4" y="${L.scoreBot - 1}" font-size="30" fill="${ink}" font-family="serif">${tr.clef === 'bass' ? '𝄢' : '𝄞'}</text>`;
       lines += `<line x1="${PADL}" y1="${L.showScore ? L.scoreTop : L.tabTop}" x2="${PADL}" y2="${L.showTab ? L.tabBot : L.scoreBot}" stroke="${lineC}"/>`;
+      G.nb = null; const gc = !S.play && S.padMode !== 'sel' ? G.bars.find(q => q.b === S.c.b) : null;
+      if (gc) { const top = L.showScore ? L.scoreTop : L.tabTop, x1 = gc.x0 + gc.w - 3, x0 = x1 - 46, y0 = top - 22, y1 = y0 + 17; G.nb = { x0, x1, y0, y1 };
+        h += `<g class="nbeat"><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="7.5" fill="#642A90"/><text x="${(x0 + x1) / 2}" y="${y0 + 12}" font-size="9.5" font-weight="700" fill="#fff" text-anchor="middle">+ batida</text></g>`; }
       if (G.plusX) { const ya = L.showScore ? L.scoreTop : L.tabTop, yb = L.showTab ? L.tabBot : L.scoreBot, cy = (ya + yb) / 2;
         h += `<g class="addbar"><circle cx="${G.plusX}" cy="${cy}" r="12" fill="#642A90"/><path d="M${G.plusX - 6} ${cy}h12M${G.plusX} ${cy - 6}v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g>`; }
       svg.innerHTML = lines + h;
@@ -838,6 +842,7 @@
     function tapAt(ev) {
       if (S.play) stopPlay();
       const svg = $('svg'), r = svg.getBoundingClientRect(), k = W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, L = layout(), tr = T();
+      if (G.nb && x >= G.nb.x0 - 6 && x <= G.nb.x1 + 6 && y >= G.nb.y0 - 7 && y <= G.nb.y1 + 7) return newBeatHere();
       if (G.plusX && x > G.plusX - 16) return addBarEnd();
       const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return; const bi = g.b;
       const xs = g.xs.map(v => v + g.x0); let best = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
@@ -885,6 +890,8 @@
       S.sel = null; S.win = null;
     }
     const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
+    // atalho na pauta: nova batida logo depois da do cursor (mesma duração); as pausas do fim se ajustam
+    function newBeatHere() { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); syncCursorFromBeat(); render(); }
     function addBarEnd() { if (S.play) stopPlay(); snap(); const at = T().bars.length; insertBars(at, 1); S.c.b = at; S.c.i = 0; syncCursorFromBeat(); render(); toast('Compasso ' + (at + 1) + ' criado'); }
     function barMenu(view) {
       if (S.play) stopPlay();
