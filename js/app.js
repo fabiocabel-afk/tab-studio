@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.31.1';
+  const APP_VERSION = '2.31.2';
   const at = window.alphaTab;
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -1538,7 +1538,8 @@
     const apply = sc => { if (!sc) return false; return commit(() => sc, { silent: true }); };
     document.body.classList.add('medit');
     TabEditor.open(S.score, {
-      at, settings: api.settings, baseJson, stage: 2, track: S.primary || 0, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
+      at, settings: api.settings, baseJson, stage: 2, track: S.primary || 0,
+      mkPlayer: () => (api.uiFacade && api.uiFacade.createWorkerPlayer) ? api.uiFacade.createWorkerPlayer() : null, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
       sfUrl: new URL('soundfont/sonivox.sf3', location.href).href,
       onDone: sc => {
         document.body.classList.remove('medit');

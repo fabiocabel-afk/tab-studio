@@ -221,12 +221,16 @@
 
   /* ---------- som (modo Leve), carregado uma vez ---------- */
   const ENG = { st: 'off', p: null, synth: null, out: null, key: '', cache: null, midiKey: '', posFn: null, onFinish: null };
-  function engLoad(url) {
+  /* O som roda como o tocador do app: sintetizador num "trabalhador" separado + saída de áudio própria (worklet).
+     Rodando na mesma linha da tela (como antes), no celular o desenho da pauta atrasava o áudio e o som saía picotado. */
+  function engLoad(url, mkPlayer) {
     if (ENG.p) return ENG.p;
     ENG.st = 'loading';
     ENG.p = fetch(url).then(r => { if (!r.ok) throw new Error('banco de sons: ' + r.status); return r.arrayBuffer(); })
       .then(buf => new Promise((res, rej) => {
-        const A = window.alphaTab, out = new A.synth.AlphaSynthScriptProcessorOutput(), sy = new A.synth.AlphaSynth(out, 300);
+        const A = window.alphaTab; let sy = null, out = null;
+        try { sy = mkPlayer ? mkPlayer() : null; if (sy) out = sy.output; } catch (e) { console.warn('tocador separado indisponível:', e); sy = null; }
+        if (!sy) { out = new A.synth.AlphaSynthScriptProcessorOutput(); sy = new A.synth.AlphaSynth(out, 300); }
         const to = setTimeout(() => rej(new Error('o banco de sons demorou demais')), 20000);
         sy.soundFontLoaded.on(() => { clearTimeout(to); res({ sy, out }); }); sy.loadSoundFont(new Uint8Array(buf), false);
       }))
@@ -235,7 +239,7 @@
         sy.positionChanged.on(e => { if (ENG.posFn) ENG.posFn(e.currentTick); });
         sy.finished.on(() => { if (ENG.onFinish) ENG.onFinish(); });
       })
-      .catch(e => { ENG.st = 'fail'; ENG.p = null; console.warn('som do editor indisponível:', e); });
+      .catch(e => { ENG.p = null; if (mkPlayer) { console.warn('tocador separado falhou, usando o simples:', e); return engLoad(url, null); } ENG.st = 'fail'; console.warn('som do editor indisponível:', e); });
     return ENG.p;
   }
 
@@ -503,7 +507,7 @@
 
     const AT = ENG; AT.key = ''; AT.cache = null; AT.midiKey = ''; AT.posFn = null;
     AT.onFinish = () => { if (S.play && S.play.at) stopPlay(false); };
-    function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3').then(() => atWarm()); }
+    function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3', opts.mkPlayer).then(() => atWarm()); }
     /* deixa o sintetizador com uma música (vazia) carregada: sem isso a primeira prévia de nota sai muda.
        A promessa só termina depois de carregada, para o ▶ não confundir com o carregamento dele. */
     function atWarm() {
