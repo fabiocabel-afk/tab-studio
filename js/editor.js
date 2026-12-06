@@ -286,7 +286,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><span class=\"zlab\" id=\"zlab\"></span><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -681,19 +681,19 @@
     let G = { bars: [] };   // geometria da última tela: onde cada compasso e batida ficou
     function layout() {
       const tr = T(), st = stringed();
-      const showScore = !st || S.view !== 'tab', showTab = st && S.view !== 'score';
+      const zl = S.zoom && S.zoom.layer, showScore = zl ? zl === 'score' : (!st || S.view !== 'tab'), showTab = zl ? zl === 'tab' : (st && S.view !== 'score');
       let y = 10; const L = { showScore, showTab };
       if (showScore) {
         // espaço em cima/embaixo da pauta conforme as notas mais agudas/graves da página
         let hi = 8, lo = 0;
-        if (tr.kind !== 'drum') { const p0 = S.win || 0; for (let k = 0; k < 3; k++) (tr.bars[p0 + k] || []).forEach(bt => bt.notes.forEach(n => { const v = stepOf(tr, pitchOf(tr, n)) - REF[tr.clef]; if (v > hi) hi = v; if (v < lo) lo = v; })); }
+        if (tr.kind !== 'drum') { const p0 = S.zoom ? 0 : (S.win || 0), nb0 = S.zoom ? tr.bars.length : 3; for (let k = 0; k < nb0; k++) (tr.bars[p0 + k] || []).forEach(bt => bt.notes.forEach(n => { const v = stepOf(tr, pitchOf(tr, n)) - REF[tr.clef]; if (v > hi) hi = v; if (v < lo) lo = v; })); }
         L.scoreTop = y + Math.min(84, Math.max(32, (hi - 8) * HS + 34)); L.scoreBot = L.scoreTop + 8 * HS; y = L.scoreBot + Math.min(70, Math.max(32, -lo * HS + 30));
       }
-      if (showTab) { L.tabTop = y + (showScore ? 24 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
+      if (showTab) { L.tabTop = y + (showScore ? 24 : S.zoom ? 26 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
       // outras trilhas: uma linha fina para cada (até 4), mostrando onde elas têm notas nestes compassos
       const ot = S.tracks.map((t, k) => k).filter(k => k !== S.c.t).slice(0, 4);
-      if (ot.length) { L.ot = ot; L.otTop = y + 4; y = L.otTop + ot.length * 15 + 2; }
-      L.h = Math.max(y, 213); return L;
+      if (ot.length && !S.zoom) { L.ot = ot; L.otTop = y + 4; y = L.otTop + ot.length * 15 + 2; }
+      L.h = S.zoom ? y : Math.max(y, 213); return L;
     }
     // posição das batidas dentro de um compasso de largura bw
     function beatXs(bt, bw) {
@@ -720,10 +720,16 @@
       const tr = T(), svg = $('svg'), drumT = tr.kind === 'drum';
       if (S.winT !== S.c.t) { S.winT = S.c.t; S.win = null; }
       if (!stringed()) S.focus = 'score'; else if (S.view === 'tab') S.focus = 'tab'; else if (S.view === 'score') S.focus = 'score';
+      if (S.zoom) { const ls = zLayersOf(tr); if (!ls.includes(S.zoom.layer)) S.zoom.layer = ls[0]; S.focus = S.zoom.layer; }
       // ocupa toda a largura: a escala vem da altura disponível; a largura em unidades (W) vem da tela
       const box = $('sheet'), bw = box.clientWidth || 372, avail = box.clientHeight || 9999;
-      let L = layout(), sc = Math.max(0.72, Math.min(1.3, avail / L.h)); W = bw / sc; G = frame(tr); L = layout(); sc = Math.max(0.72, Math.min(1.3, avail / L.h)); W = bw / sc; G = frame(tr);
-      svg.setAttribute('viewBox', '0 0 ' + W + ' ' + L.h); svg.style.width = '100%'; svg.style.margin = ''; svg.style.height = Math.min(avail, L.h * sc) + 'px';
+      let L, sc;
+      box.classList.toggle('zoom', !!S.zoom); $('zbar').hidden = !S.zoom;
+      if (S.zoom) { L = layout(); sc = zoomScale(L, avail); G = zframe(tr, box, sc, bw); }
+      else {
+        L = layout(); sc = Math.max(0.72, Math.min(1.3, avail / L.h)); W = bw / sc; G = frame(tr); L = layout(); sc = Math.max(0.72, Math.min(1.3, avail / L.h)); W = bw / sc; G = frame(tr); S.normSc = sc;
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + L.h); svg.style.width = '100%'; svg.style.margin = ''; svg.style.height = Math.min(avail, L.h * sc) + 'px'; if (box.scrollLeft) box.scrollLeft = 0;
+      }
       let h = '';
       const ink = '#1d1729', lineC = '#8e82a3', curCol = S.move ? '#FF9901' : '#8a4fc0', mus = '#D4A72C';
       const vis = []; G.bars.forEach(g => g.xs.forEach((x, i) => vis.push({ b: g.b, i, x: g.x0 + x, bt: tr.bars[g.b][i] })));
@@ -810,6 +816,7 @@
       if (G.plusX) { const ya = L.showScore ? L.scoreTop : L.tabTop, yb = L.showTab ? L.tabBot : L.scoreBot, cy = (ya + yb) / 2;
         h += `<g class="addbar"><circle cx="${G.plusX}" cy="${cy}" r="12" fill="#642A90"/><path d="M${G.plusX - 6} ${cy}h12M${G.plusX} ${cy - 6}v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></g>`; }
       svg.innerHTML = lines + h;
+      if (S.zoom) updZbar();
       $('songLbl').innerHTML = esc(S.song.title || 'Sem título') + (S.song.artist ? '<small>' + esc(S.song.artist) + '</small>' : '');
       const curB = S.play ? S.play.b : S.c.b, ln = $('tlLine');
       ln.querySelector('.tl-dot').style.background = tr.color; ln.querySelector('.tl-name').textContent = tr.name;
@@ -899,11 +906,108 @@
       if (S.c.t === t0) toast('Compasso ' + (S.c.b + 1) + ' de ' + T().bars.length);
       const svg = $('svg'); svg.classList.remove('sw-l', 'sw-r', 'sw-u', 'sw-d'); void svg.offsetWidth; svg.classList.add(cls);
     }
-    $('sheet').addEventListener('pointerdown', e => { sw0 = { x: e.clientX, y: e.clientY, t: Date.now() }; });
-    $('sheet').addEventListener('pointercancel', () => { sw0 = null; });
+    /* ---------- lupa: segurar ½ s na pauta amplia o "andar" tocado (partitura ou tablatura) numa faixa contínua ----------
+       ampliado: arrastar para os lados anda pela faixa (com embalo); para cima/baixo troca de andar (e de trilha);
+       tocar escolhe a nota; pinça ajusta o tamanho (fechar bem volta ao normal); "1× Voltar" sai */
+    const ZK_KEY = 'tabstudio.edZoomK';
+    S.zk = (() => { try { const v = +localStorage.getItem(ZK_KEY); return v > 0.3 && v < 3 ? v : 1; } catch (e) { return 1; } })();
+    const isStrT = t => t.kind === 'gtr' || t.kind === 'bass';
+    function zLayersOf(t) { return !isStrT(t) ? ['score'] : S.view === 'tab' ? ['tab'] : S.view === 'score' ? ['score'] : ['score', 'tab']; }
+    function zLayers() { const out = []; S.tracks.forEach((t, k) => zLayersOf(t).forEach(l => out.push({ t: k, l }))); return out; }
+    const zBase = L => S.zoom.layer === 'tab' ? 40 / L.sgap : 24 / (2 * HS);   // ~40 px entre as cordas; ~24 px entre as linhas da pauta
+    function zoomScale(L, avail) { return Math.max(0.9, Math.min(zBase(L) * S.zk, avail / L.h)); }
+    // posições de todos os compassos numa linha só; desenha só os que estão perto da tela
+    function zframe(tr, box, sc, bw) {
+      const pos = []; let x = PADL; tr.bars.forEach((bb, b) => { const w = barMin(bb) * 1.1; pos.push({ x0: x, w }); x += w; });
+      const plus = !S.play, Wt = x + (plus ? 40 : 12); W = Wt; S.zoom.sc = sc; S.zoom.pos = pos;
+      const svg = $('svg'), L = layout(); svg.setAttribute('viewBox', '0 0 ' + Wt + ' ' + L.h); svg.style.width = (Wt * sc) + 'px'; svg.style.height = Math.min(box.clientHeight || 9999, L.h * sc) + 'px'; svg.style.margin = '';
+      const curX = (b, i) => { const p = pos[b], bb = tr.bars[b]; if (!p || !bb) return 0; return p.x0 + (beatXs(bb, p.w)[i] || p.w / 2); };
+      const key = S.play ? 'p' + S.play.b + ':' + S.play.i : S.c.t + ':' + S.c.b + ':' + S.c.i + ':' + S.zoom.layer;
+      if (S.zoom.center) { const c = S.zoom.center, p = pos[Math.min(c.b, pos.length - 1)]; box.scrollLeft = (p.x0 + c.frac * p.w) * sc - (c.off != null ? c.off : bw / 2); S.zoom.center = null; S.zoom.lastKey = key; }
+      else if (S.zoom.anchor) { const a = S.zoom.anchor; box.scrollLeft = a.u * sc - a.off; S.zoom.anchor = null; S.zoom.lastKey = key; }
+      else if (key !== S.zoom.lastKey) {   // cursor (ou o som) mudou: a faixa acompanha para ele não sumir
+        S.zoom.lastKey = key; const b = S.play ? S.play.b : S.c.b, i = S.play ? S.play.i : S.c.i, px = curX(b, i) * sc;
+        if (px < box.scrollLeft + 36 || px > box.scrollLeft + bw - 36) box.scrollLeft = px - (S.play ? bw * 0.3 : bw / 2);
+      }
+      const u0 = box.scrollLeft / sc, vw = bw / sc, r0 = Math.max(0, u0 - vw), r1 = Math.min(Wt, u0 + 2 * vw);
+      const bars = []; pos.forEach((p, b) => { if (p.x0 + p.w >= r0 && p.x0 <= r1) bars.push({ b, x0: p.x0, w: p.w, xs: beatXs(tr.bars[b], p.w) }); });
+      const last = pos[pos.length - 1];
+      return { bars, plusX: plus && last && last.x0 + last.w <= r1 + 1 ? last.x0 + last.w + 17 : null, r0, r1, W: Wt };
+    }
+    function zCenterBar() { const box = $('sheet'), u = (box.scrollLeft + box.clientWidth / 2) / S.zoom.sc, P = S.zoom.pos || []; let b = P.findIndex(p => u < p.x0 + p.w); if (b < 0) b = P.length - 1; const p = P[Math.max(0, b)]; return { b: Math.max(0, b), frac: p ? Math.max(0, Math.min(1, (u - p.x0) / p.w)) : 0 }; }
+    function updZbar() {
+      const L = zLayers(), k = L.findIndex(x => x.t === S.c.t && x.l === S.zoom.layer), tr = T(), cb = zCenterBar().b;
+      $('zlab').innerHTML = `<i style="background:${tr.color}"></i><b>${esc(tr.name)}</b> · ${S.zoom.layer === 'tab' ? 'Tablatura' : 'Partitura'} · compasso ${cb + 1}<span class="zdots">${L.map((x, j) => `<u class="${j === k ? 'on' : ''}"></u>`).join('')}</span>`;
+    }
+    function zoomAt(cx, cy) {
+      const svg = $('svg'), r = svg.getBoundingClientRect(), kk = W / r.width, x = (cx - r.left) * kk, y = (cy - r.top) * kk, L = layout();
+      if (L.ot && y >= L.otTop - 2) return;   // nas linhas das outras trilhas, não
+      const layer = L.showTab && y >= L.tabTop - 10 ? 'tab' : L.showScore ? 'score' : 'tab';
+      const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return;
+      const box = $('sheet'), off = cx - box.getBoundingClientRect().left;
+      S.zoom = { layer, center: { b: g.b, frac: Math.max(0, Math.min(1, (x - g.x0) / g.w)), off: Math.max(40, Math.min(box.clientWidth - 40, off)) }, lastKey: null };
+      if (navigator.vibrate) navigator.vibrate(15);
+      render(); toast('Ampliado: ' + (layer === 'tab' ? 'tablatura' : 'partitura') + ' — arraste para andar; ▲▼ troca de andar');
+    }
+    function zoomOut() { if (!S.zoom) return; S.zoom = null; S.win = null; render(); }
+    $('zOut').addEventListener('click', e => { e.stopPropagation(); zoomOut(); });
+    function zoomStep(dir) {
+      const L = zLayers(), i = L.findIndex(x => x.t === S.c.t && x.l === S.zoom.layer), j = i + dir;
+      if (j < 0 || j >= L.length) return nope(dir < 0 ? 'Já está no primeiro andar' : 'Já está no último andar');
+      const to = L[j], c = zCenterBar(); if (S.play) stopPlay();
+      if (to.t !== S.c.t) goTrack(to.t);
+      S.zoom.layer = to.l; S.zoom.center = { b: c.b, frac: c.frac };
+      render(); toast(T().name + ' · ' + (to.l === 'tab' ? 'tablatura' : 'partitura'));
+      const svg = $('svg'); svg.classList.remove('sw-l', 'sw-r', 'sw-u', 'sw-d'); void svg.offsetWidth; svg.classList.add(dir > 0 ? 'sw-u' : 'sw-d');
+    }
+    let zRaf = 0;
+    function zScrolled() { if (!S.zoom || zRaf) return; zRaf = requestAnimationFrame(() => { zRaf = 0; if (!S.zoom) return; const box = $('sheet'), sc = S.zoom.sc, u0 = box.scrollLeft / sc, vw = box.clientWidth / sc, u1 = u0 + vw;
+      if ((G.r0 > 0 && u0 < G.r0 + vw * 0.5) || (G.r1 < W && u1 > G.r1 - vw * 0.5)) render(); else updZbar(); }); }
+    const PT = new Map(); let lpT = 0, lpDone = false, pan = null, pinch = null, inert = 0;
+    function pinchTo(r, mx, my) {
+      const box = $('sheet'), off = mx - box.getBoundingClientRect().left;
+      if (!S.zoom) { if (r > 1.25) { zoomAt(mx, my); const [a, b] = [...PT.values()]; pinch.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; pinch.zk0 = S.zk; } return; }
+      const zk = Math.max(0.3, Math.min(2.5, pinch.zk0 * r)); if (Math.abs(zk - S.zk) < 0.01) return;
+      S.zoom.anchor = { u: (box.scrollLeft + off) / S.zoom.sc, off }; S.zk = zk; render();
+    }
+    function endPinch() {
+      if (!pinch) return; const p = pinch; pinch = null;
+      if (S.zoom && S.zoom.sc < (S.normSc || 1.1) * 1.08) { S.zk = p.zk0 > 0.6 ? p.zk0 : 1; zoomOut(); }
+      try { localStorage.setItem(ZK_KEY, String(S.zk)); } catch (e) { /* ok */ }
+    }
+    $('sheet').addEventListener('scroll', zScrolled);
+    $('sheet').addEventListener('pointerdown', e => {
+      PT.set(e.pointerId, { x: e.clientX, y: e.clientY }); cancelAnimationFrame(inert);
+      if (PT.size === 2) { clearTimeout(lpT); sw0 = null; pan = null; const [a, b] = [...PT.values()]; pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, zk0: S.zoom && S.zoom.sc ? S.zoom.sc / zBase(layout()) : S.zk }; return; }
+      if (PT.size > 2) return;
+      sw0 = { x: e.clientX, y: e.clientY, t: Date.now() }; lpDone = false;
+      pan = S.zoom ? { x: e.clientX, sl: $('sheet').scrollLeft, on: false, h: [[e.clientX, performance.now()]] } : null;
+      clearTimeout(lpT); const cx = e.clientX, cy = e.clientY;
+      if (!S.zoom) lpT = setTimeout(() => { if (!sw0 || PT.size !== 1) return; lpDone = true; sw0 = null; if (S.play) stopPlay(); zoomAt(cx, cy); }, 500);
+    });
+    $('sheet').addEventListener('pointermove', e => {
+      if (!PT.has(e.pointerId)) return; PT.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && PT.size === 2) { const [a, b] = [...PT.values()]; pinchTo(Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0, (a.x + b.x) / 2, (a.y + b.y) / 2); return; }
+      if (sw0 && Math.hypot(e.clientX - sw0.x, e.clientY - sw0.y) > 10) clearTimeout(lpT);
+      if (pan && sw0) { const dx = e.clientX - pan.x, dy = e.clientY - sw0.y;
+        if (!pan.on && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) pan.on = true;
+        if (pan.on) { $('sheet').scrollLeft = pan.sl - dx; pan.h.push([e.clientX, performance.now()]); if (pan.h.length > 6) pan.h.shift(); zScrolled(); } }
+    });
+    const ptEnd = e => { PT.delete(e.pointerId); if (pinch) { if (PT.size < 2) { endPinch(); sw0 = null; pan = null; } return true; } return false; };
+    $('sheet').addEventListener('pointercancel', e => { clearTimeout(lpT); sw0 = null; pan = null; ptEnd(e); });
     $('sheet').addEventListener('pointerup', e => {
+      clearTimeout(lpT);
+      if (ptEnd(e)) return;
+      if (lpDone) { lpDone = false; sw0 = null; return; }   // o "segurar" já ampliou
+      if (pan && pan.on) {   // soltou arrastando: continua andando um pouco (embalo)
+        const h = pan.h, a = h[0], z = h[h.length - 1], dt = Math.max(1, z[1] - a[1]); let v = (a[0] - z[0]) / dt * 16; pan = null; sw0 = null;
+        const box = $('sheet'); const step = () => { if (Math.abs(v) < 0.5) return; box.scrollLeft += v; v *= 0.93; zScrolled(); inert = requestAnimationFrame(step); }; if (Math.abs(v) > 2) inert = requestAnimationFrame(step);
+        return;
+      }
+      pan = null;
       if (!sw0) return; const dx = e.clientX - sw0.x, dy = e.clientY - sw0.y, ax = Math.abs(dx), ay = Math.abs(dy); sw0 = null;
       if (Math.max(ax, ay) < 40) return tapAt(e); // pequeno: é um toque normal
+      if (S.zoom) { if (ay > ax * 1.2) zoomStep(dy < 0 ? 1 : -1); return; }
       if (ax > ay * 1.2) swipeTo(dx < 0 ? 'right' : 'left', dx < 0 ? 'sw-l' : 'sw-r');
       else if (ay > ax * 1.2) swipeTo(dy < 0 ? 'down' : 'up', dy < 0 ? 'sw-u' : 'sw-d');
     });

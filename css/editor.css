@@ -287,3 +287,17 @@
 #edm .bgp { height: 32px; font-size: 11.5px; line-height: 1.35; margin: 2px 0 6px; overflow: hidden; }
 #edm .bgp .ok { color: #5f8a12; font-weight: 600; }
 #edm .bgp .warn { color: #b86a00; font-weight: 600; }
+
+/* lupa da edição */
+#edm .sheetwrap { flex: 1; position: relative; display: flex; min-height: 120px; margin: 0 8px; }
+#edm .sheetwrap > .sheet { margin: 0; }
+#edm .sheet.zoom { overflow: hidden; }
+#edm .sheet.zoom .focus-tag { display: none; }
+#edm .zbar { position: absolute; left: 6px; right: 6px; top: 6px; display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; pointer-events: none; z-index: 3; }
+#edm .zbar[hidden] { display: none; }
+#edm .zlab { background: #1d1729e6; color: #fff; font-size: 11.5px; padding: 4px 9px; border-radius: 12px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; max-width: 72%; }
+#edm .zlab i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+#edm .zlab .zdots { display: inline-flex; gap: 3px; margin-left: 4px; }
+#edm .zlab .zdots u { width: 5px; height: 5px; border-radius: 50%; background: #ffffff55; text-decoration: none; display: inline-block; }
+#edm .zlab .zdots u.on { background: #FF9901; }
+#edm .zout { pointer-events: auto; background: #642A90; color: #fff; border: 0; border-radius: 14px; padding: 7px 12px; font-weight: 700; font-size: 12.5px; box-shadow: 0 2px 8px #0005; }
