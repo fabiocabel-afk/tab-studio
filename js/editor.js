@@ -57,7 +57,7 @@
               const fx = {};
               if (kind === 'keys') nn = { m: n.isStringed ? st.tuning[ns - n.string] + n.fret : n.calculateRealValue(false, false), fx, _r: [k, j] };
               else nn = { s: ns - n.string, f: n.fret, fx, _r: [k, j] };
-              if (n.hasBend && n.bendPoints) { let BPs = n.bendPoints.map(p => [Math.round(p.offset), Math.round(p.value)]); if (window.TSBend) BPs = window.TSBend.simplify(BPs); if (BPs.length === 4 && BPs[1][0] === BPs[2][0]) BPs.splice(2, 1); fx.bend = BPs.map(p => p[1]); const T = BPs.map(p => p[0]), L = T.length; if (!T.every((t, k) => t === (L > 1 ? Math.round(k / (L - 1) * 60) : 0))) fx.bendT = T; }
+              if (n.hasBend && n.bendPoints) { let BPs = n.bendPoints.map(p => [Math.round(p.offset * 1000) / 1000, Math.round(p.value)]); if (BPs.length === 4 && BPs[1][0] === BPs[2][0]) BPs.splice(2, 1); fx.bend = BPs.map(p => p[1]); const T = BPs.map(p => p[0]), L = T.length; if (!T.every((t, k) => t === (L > 1 ? Math.round(k / (L - 1) * 60) : 0))) fx.bendT = T; }
               if (n.vibrato) fx.vib = n.vibrato > 1 ? 2 : 1;
               if (n.slideOutType && SLOUT[n.slideOutType]) fx.slide = SLOUT[n.slideOutType]; else if (n.slideInType && SLIN[n.slideInType]) fx.slide = SLIN[n.slideInType];
               if (n.harmonicType && HT[n.harmonicType]) fx.harm = (n.harmonicType === 2 || n.harmonicType === 4) ? { t: HT[n.harmonicType], o: [12, 7, 5].reduce((a, o) => Math.abs(o - n.harmonicValue) < Math.abs(a - n.harmonicValue) ? o : a, 12) } : { t: HT[n.harmonicType] };
@@ -1402,7 +1402,7 @@
     }
 
     /* ---------- editor de bend ---------- */
-    const BPRE = [['Bend 1 tom', [0, 4]], ['Bend ½ tom', [0, 2]], ['Bend rápido e segura', [0, 4, 4], [0, 15, 60]], ['Bend e volta', [0, 4, 0]], ['Sobe, segura e volta', [0, 4, 4, 0], [0, 15, 40, 60]], ['Pré-bend e solta', [4, 4, 0], [0, 20, 60]], ['Pré-bend (já esticada)', [4, 4]]];
+    const BPRE = [['Bend 1 tom', [0, 4]], ['Bend ½ tom', [0, 2]], ['Bend rápido e segura', [0, 4, 4], [0, 15, 60]], ['Bend e volta', [0, 4, 0]], ['Sobe, segura e volta', [0, 4, 4, 0], [0, 15, 40, 60]], ['Pré-bend e solta', [4, 4, 0], [0, 20, 60]], ['Pré-bend (já esticada)', [4, 4]], ['Bend, volta, bend', [0, 4, 0, 4]], ['Sobe 1, desce ½, sobe ¾', [0, 4, 2, 3]]];
     const tons = q => QT(q) + (q === 4 ? ' tom' : q > 4 ? ' tons' : q ? ' tom' : '');
     function bendDesc(d) {
       if (!d.length) return 'Escolha onde o bend começa';
@@ -1419,21 +1419,41 @@
     const eqPos = n => Array.from({ length: n }, (_, k) => n > 1 ? Math.round(k / (n - 1) * 60) : 0);
     function bendPosOf(vals, T) { return Array.isArray(T) && T.length === vals.length ? T.slice() : eqPos(vals.length); }
     // geometria do gráfico do bend (grande): tempo da nota na horizontal, altura (tons) na vertical
-    const BG = { W: 340, H: 214, X0: 30, X1: 326, Y0: 24, Y1: 190 };
+    const BG = { W: 340, H: 226, X0: 30, X1: 326, Y0: 26, Y1: 190 };
     function bendRange() { return T().kind === 'keys' ? { lo: -4, hi: 4 } : { lo: 0, hi: 12 }; }   // escala fixa: o ponto fica embaixo do dedo enquanto arrasta
     const bx = p => BG.X0 + p / 60 * (BG.X1 - BG.X0);
     const byOf = R => v => BG.Y1 - (v - R.lo) / (R.hi - R.lo) * (BG.Y1 - BG.Y0);
+    // grade de tempo do bend: N divisões da nota, cada uma = ¼ de tempo (no mínimo 4 divisões, para notas curtas)
+    function bendGrid() { const bt = S.bdBeat, beats = bt ? ATS.tk(bt) / 960 : 1, N = Math.max(4, Math.min(64, Math.round(beats * 4))); return { beats, N, step: 60 / N }; }
+    const FR = [[1 / 8, '⅛'], [1 / 4, '¼'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [3 / 4, '¾'], [7 / 8, '⅞'], [1 / 3, '⅓'], [2 / 3, '⅔'], [1 / 6, '⅙'], [5 / 6, '⅚']];
+    const fracTxt = f => { const m = FR.find(([v]) => Math.abs(v - f) < 0.02); return m ? m[1] : (Math.round(f * 100) / 100).toString().replace('.', ','); };
+    // onde o ponto está, em linguagem de tempo: "tempo 2 + ¼", "começo da nota", "fim da nota"
+    function posLabel(pos) {
+      const G = bendGrid(), q = pos / 60 * G.beats;
+      if (pos <= 0.001) return 'começo da nota'; if (pos >= 59.999) return 'fim da nota';
+      if (G.beats < 1) return fracTxt(pos / 60) + ' da nota';
+      const w = Math.floor(q + 1e-6), f = q - w;
+      return 'tempo ' + (w + 1) + (f > 0.01 ? ' + ' + fracTxt(f) : '');
+    }
     const tonTxt = v => { const a = Math.abs(v), w = Math.floor(a / 4), f = ['', '¼', '½', '¾'][a % 4]; return (v < 0 ? '−' : '') + (w ? w + f : f || '0'); };
     function bendGraph() {
       const d = S.bd, P = S.bdT, R = bendRange(), by = byOf(R), keys = T().kind === 'keys';
       let g = '';
       // linhas de altura (a cada ½ tom) com o valor em tons
       for (let v = R.lo; v <= R.hi; v += 2) g += `<line x1="${BG.X0}" x2="${BG.X1}" y1="${by(v)}" y2="${by(v)}" stroke="${v ? '#e6dff0' : '#8e82a3'}" stroke-width="${v ? 1 : 1.4}"/><text x="${BG.X0 - 5}" y="${by(v) + 3.5}" font-size="10" text-anchor="end" fill="#6b5a86">${tonTxt(v)}</text>`;
-      // linhas de tempo: em tempos (semínimas) se a nota tem 1 ou mais; senão, em frações da nota
-      const bt = S.bdBeat, beats = bt ? ATS.tk(bt) / 960 : 1, nT = beats >= 1 && Math.abs(beats - Math.round(beats)) < 0.01 && beats <= 8 ? Math.round(beats) : 0;
-      const divs = nT ? nT : 4;
-      for (let k = 0; k <= divs; k++) { const x = BG.X0 + k / divs * (BG.X1 - BG.X0); g += `<line x1="${x}" x2="${x}" y1="${BG.Y0 - 6}" y2="${BG.Y1}" stroke="#efe9f6" stroke-dasharray="${k && k < divs ? '3 3' : ''}"/>`;
-        if (k < divs) g += `<text x="${x + (BG.X1 - BG.X0) / divs / 2}" y="${BG.H - 6}" font-size="9.5" text-anchor="middle" fill="#8e82a3">${nT ? 'tempo ' + (k + 1) : ['1º ¼', '2º ¼', '3º ¼', '4º ¼'][k]}</text>`; }
+      // eixo do tempo: linha forte em cada tempo (com o nome embaixo) e risquinhos de ¼, ½ e ¾ de tempo
+      const G = bendGrid(), W = BG.X1 - BG.X0, dx = W / G.N;
+      for (let j = 0; j <= G.N; j++) {
+        const x = BG.X0 + j * dx, q = j / G.N * G.beats, whole = G.beats >= 1 && Math.abs(q - Math.round(q)) < 1e-6;
+        g += `<line x1="${x}" x2="${x}" y1="${BG.Y0 - 6}" y2="${BG.Y1}" stroke="${whole ? '#d9cfe6' : '#f3eff8'}" stroke-width="${whole ? 1.2 : 1}" ${whole || j === 0 || j === G.N ? '' : 'stroke-dasharray="2 3"'}/>`;
+        g += `<line x1="${x}" x2="${x}" y1="${BG.Y1}" y2="${BG.Y1 + (whole || j === 0 || j === G.N ? 7 : 4)}" stroke="#8e82a3" stroke-width="${whole ? 1.4 : 1}"/>`;
+        if (!whole && j > 0 && j < G.N && dx >= 11) g += `<text x="${x}" y="${BG.Y1 + 13}" font-size="7.5" text-anchor="middle" fill="#a99bbd">${fracTxt(G.beats < 1 ? j / G.N : q - Math.floor(q))}</text>`;
+      }
+      if (G.beats >= 1) for (let t = 0; t < Math.floor(G.beats + 1e-6); t++) { const xa = BG.X0 + t / G.beats * W, xb = Math.min(BG.X1, BG.X0 + (t + 1) / G.beats * W); g += `<text x="${(xa + xb) / 2}" y="${BG.H - 3}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#6b5a86">tempo ${t + 1}</text>`; }
+      else g += `<text x="${(BG.X0 + BG.X1) / 2}" y="${BG.H - 3}" font-size="9.5" font-weight="700" text-anchor="middle" fill="#6b5a86">nota curta (${fracTxt(G.beats)} de tempo): riscos = ¼ da nota</text>`;
+      // ponto escolhido: guia até o eixo e a posição escrita
+      if (S.bdSel != null && S.bdSel < d.length) { const x = bx(P[S.bdSel]), lab = posLabel(P[S.bdSel]), w = lab.length * 5.6 + 10, lx = Math.max(BG.X0 + w / 2, Math.min(BG.X1 - w / 2, x));
+        g += `<line x1="${x}" x2="${x}" y1="${by(d[S.bdSel])}" y2="${BG.Y1}" stroke="#FF9901" stroke-width="1.6" stroke-dasharray="4 3"/><rect x="${lx - w / 2}" y="${BG.Y0 - 21}" width="${w}" height="15" rx="7" fill="#FF9901"/><text x="${lx}" y="${BG.Y0 - 10}" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">${lab}</text>`; }
       if (d.length) {
         // curva: sobe/desce em "S", como a corda sendo esticada
         let path = `M${bx(P[0])} ${by(d[0])}`;
@@ -1451,9 +1471,11 @@
     }
     function bendPtInfo() {
       const k = S.bdSel; if (k == null || k >= S.bd.length) return 'Arraste um ponto: para cima/baixo muda a altura, para os lados muda o tempo. Toque num lugar vazio para criar um ponto.';
-      const bt = S.bdBeat, beats = bt ? ATS.tk(bt) / 960 : 1, t = S.bdT[k] / 60 * beats, frac = q => { const w = Math.floor(q), f = ['', '¼', '½', '¾'][Math.round((q - w) * 4) % 4]; return (w ? w + f : f || '0'); };
-      return `<b>Ponto ${k + 1}</b>: ${S.bd[k] ? tonTxt(S.bd[k]) + (Math.abs(S.bd[k]) > 4 ? ' tons' : ' tom') : 'normal (sem esticar)'} · ${S.bdT[k] === 0 ? 'no começo da nota' : 'depois de ' + frac(t) + ' tempo' + (t > 1 ? 's' : '')}`;
+      return `<b>Ponto ${k + 1}</b>: ${S.bd[k] ? tonTxt(S.bd[k]) + (Math.abs(S.bd[k]) > 4 ? ' tons' : ' tom') : 'normal (sem esticar)'}&nbsp; ·&nbsp; <b>${posLabel(S.bdT[k])}</b>`;
     }
+    // cabe numa nota do Guitar Pro? (começo, um trecho parado no meio e fim)
+    const gpFits = d => d.length <= 3 || (d.length === 4 && d[1] === d[2]);
+    function gpNote() { return gpFits(S.bd) ? '<span class="ok">✓ Cabe do jeito que está no Guitar Pro (.gp)</span>' : '<span class="warn">⚠ No Guitar Pro (.gp) esta curva é adaptada ao exportar (o app mostra a lista). Aqui e no .tbs ela fica completa.</span>'; }
     function bendSheet() {
       if (S.bdMode === 'wh') return bendSheetWh();
       const keys = T().kind === 'keys', n = keys ? beatTargets().length : targets().length;
@@ -1462,37 +1484,39 @@
         <div class="presets">${BPRE.map(([l], i) => `<button data-bp="${i}">${l}</button>`).join('')}</div>
         <svg class="bgraph big" id="bgraph" viewBox="0 0 ${BG.W} ${BG.H}">${bendGraph()}</svg>
         <div class="bdesc" id="bdesc">${bendPtInfo()}</div>
-        <div class="bctl ${S.bdSel == null ? 'off' : ''}">${[['up', '▲ ¼ tom'], ['down', '▼ ¼ tom'], ['left', '◀ antes'], ['right', 'depois ▶'], ['del', 'Apagar ponto']].map(([k, l]) => `<button data-bpt="${k}" ${S.bdSel == null ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+        <div class="bgp" id="bgpnote">${gpNote()}</div>
+        <div class="bctl ${S.bdSel == null ? 'off' : ''}">${[['up', '▲ ¼ tom'], ['down', '▼ ¼ tom'], ['left', '◀ ¼ tempo'], ['right', '¼ tempo ▶'], ['del', 'Apagar ponto']].map(([k, l]) => `<button data-bpt="${k}" ${S.bdSel == null ? 'disabled' : ''}>${l}</button>`).join('')}</div>
         <div class="row3"><button data-bplay="1">▶ Ouvir</button><button data-bnone="1">Sem bend</button><button data-bapply="1" style="background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600">Aplicar</button></div>
-        <p class="hint">${keys ? 'No teclado o bend é a <b>roda de pitch</b>: ela entorta <b>todas as notas da batida</b> juntas (para cima ou para baixo, até 1 tom).' : '½ = meio tom (uma casa) · 1 = um tom (duas casas). Para começar já esticada (pré-bend), suba o 1º ponto. A curva acompanha o tempo da nota: o ponto no meio do gráfico acontece no meio da nota. Até 4 pontos: começo, um trecho parado (os 2 do meio andam juntos na altura) e o fim.'} Ao soltar um ponto, o som toca para você conferir de ouvido.</p>`);
+        <p class="hint">${keys ? 'No teclado o bend é a <b>roda de pitch</b>: ela entorta <b>todas as notas da batida</b> juntas (para cima ou para baixo, até 1 tom).' : '½ = meio tom (uma casa) · 1 = um tom (duas casas). Para começar já esticada (pré-bend), suba o 1º ponto. Embaixo, cada linha forte é um tempo e os risquinhos são ¼, ½ e ¾ de tempo: o ponto encaixa neles. Pode pôr quantos pontos quiser, cada um na sua altura.'} Ao soltar um ponto, o som toca para você conferir de ouvido.</p>`);
       wireBendGraph();
     }
-    function redrawBend() { const g = $('bgraph'); if (g) g.innerHTML = bendGraph(); const i = $('bdesc'); if (i) i.innerHTML = bendPtInfo(); const c = ROOT.querySelector('.bctl'); if (c) { c.classList.toggle('off', S.bdSel == null); c.querySelectorAll('button').forEach(b => { b.disabled = S.bdSel == null; }); } }
+    function redrawBend() { const g = $('bgraph'); if (g) g.innerHTML = bendGraph(); const i = $('bdesc'); if (i) i.innerHTML = bendPtInfo(); const gn = $('bgpnote'); if (gn) gn.innerHTML = gpNote(); const c = ROOT.querySelector('.bctl'); if (c) { c.classList.toggle('off', S.bdSel == null); c.querySelectorAll('button').forEach(b => { b.disabled = S.bdSel == null; }); } }
     function bendPlay() {
       const tr = T(), keys = tr.kind === 'keys', bd = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]], bT = S.bd.length > 1 ? S.bdT : [0, 60];
       if (keys) { const bt = beatTargets().find(b => b.notes.length); if (!bt) return; atHear(tr, [{ d: bt.d, dot: bt.dot, notes: bt.notes.map(n => Object.assign(JSON.parse(JSON.stringify(n)), { fx: Object.assign({}, n.fx, { bend: bd.slice(), bendT: bT.slice(), tie: 0 }) })) }]); return; }
       const tg = targets(); if (!tg.length) return; const bt = S.bdBeat || tg[0].bt;
       atHear(tr, [{ d: bt.d, dot: bt.dot, notes: [Object.assign(JSON.parse(JSON.stringify(tg[0].n)), { fx: Object.assign({}, tg[0].n.fx, { bend: bd.slice(), bendT: bT.slice(), tie: 0 }) })] }]);
     }
-    // com 4 pontos, os 2 do meio formam o trecho parado (formato do Guitar Pro): mudam de altura juntos
-    function setVal(k, v) { S.bd[k] = v; if (S.bd.length === 4 && (k === 1 || k === 2)) S.bd[3 - k] = v; }
+    // cada ponto é independente (no .gp, o que não couber é adaptado na exportação)
+    function setVal(k, v) { S.bd[k] = v; }
     function wireBendGraph() {
       const svg = $('bgraph'); if (!svg) return;
       let drag = null;
       const toSvg = e => { try { const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY; const r = q.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, y: r.y }; } catch (er) { const r = svg.getBoundingClientRect(), k = BG.W / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; } };
       const R = () => bendRange();
       const valAt = y => { const r = R(); return Math.max(r.lo, Math.min(r.hi, Math.round(r.lo + (BG.Y1 - y) / (BG.Y1 - BG.Y0) * (r.hi - r.lo)))); };
-      const posAt = x => Math.max(0, Math.min(60, Math.round((x - BG.X0) / (BG.X1 - BG.X0) * 60 / 5) * 5));
+      const snapPos = pos => { const st = bendGrid().step; return Math.max(0, Math.min(60, Math.round(Math.round(pos / st) * st * 1000) / 1000)); };
+      const posAt = x => snapPos((x - BG.X0) / (BG.X1 - BG.X0) * 60);
       svg.addEventListener('pointerdown', e => {
         e.preventDefault(); const p = toSvg(e), by = byOf(R());
         let best = -1, bd = 1e9; S.bd.forEach((v, k) => { const dd = Math.hypot(bx(S.bdT[k]) - p.x, by(v) - p.y); if (dd < bd) { bd = dd; best = k; } });
         if (best >= 0 && bd < 24) { S.bdSel = best; drag = { k: best, moved: false }; }
         else {   // ponto novo onde tocou
-          const pos = posAt(p.x), v = valAt(p.y); if (S.bd.length >= 4) { toast('No máximo 4 pontos (começo, um trecho parado e o fim). Para subir e descer várias vezes, use notas ligadas.'); return; }
-          if (S.bdT.includes(pos)) return;
+          const pos = posAt(p.x), v = valAt(p.y);
+          if (S.bdT.some(t => Math.abs(t - pos) < 0.001)) return;
+          if (S.bd.length >= bendGrid().N + 1) { toast('Já tem um ponto em cada risquinho desta nota'); return; }
           let at = S.bdT.findIndex(t => t > pos); if (at < 0) at = S.bd.length;
           S.bd.splice(at, 0, v); S.bdT.splice(at, 0, pos); S.bdSel = at; drag = { k: at, moved: true };
-          if (S.bd.length === 4) { if (at === 1 || at === 2) S.bd[at] = S.bd[3 - at]; else S.bd[at === 0 ? 1 : 2] = S.bd[at === 0 ? 2 : 1]; }
         }
         try { svg.setPointerCapture(e.pointerId); } catch (er) { /* ok */ }
         redrawBend();
@@ -1500,7 +1524,7 @@
       svg.addEventListener('pointermove', e => {
         if (!drag) return; const p = toSvg(e), k = drag.k;
         const v = valAt(p.y); let pos = posAt(p.x);
-        const lo = k > 0 ? S.bdT[k - 1] + 5 : 0, hi = k < S.bd.length - 1 ? S.bdT[k + 1] - 5 : 60; pos = Math.max(lo, Math.min(hi, pos));
+        const st = bendGrid().step, lo = k > 0 ? S.bdT[k - 1] + st : 0, hi = k < S.bd.length - 1 ? S.bdT[k + 1] - st : 60; pos = Math.round(Math.max(lo, Math.min(hi, pos)) * 1000) / 1000;
         if (v !== S.bd[k] || pos !== S.bdT[k]) { setVal(k, v); S.bdT[k] = pos; drag.moved = true; redrawBend(); }
       });
       const up = () => { if (!drag) return; const mv = drag.moved; drag = null; if (mv) bendPlay(); };
@@ -1511,8 +1535,8 @@
       const k = S.bdSel; if (k == null) return; const r = bendRange();
       if (b.dataset.bpt === 'up') setVal(k, Math.min(r.hi, S.bd[k] + 1));
       else if (b.dataset.bpt === 'down') setVal(k, Math.max(r.lo, S.bd[k] - 1));
-      else if (b.dataset.bpt === 'left') S.bdT[k] = Math.max(k > 0 ? S.bdT[k - 1] + 5 : 0, S.bdT[k] - 5);
-      else if (b.dataset.bpt === 'right') S.bdT[k] = Math.min(k < S.bd.length - 1 ? S.bdT[k + 1] - 5 : 60, S.bdT[k] + 5);
+      else if (b.dataset.bpt === 'left' || b.dataset.bpt === 'right') { const st = bendGrid().step, r3 = x => Math.round(x * 1000) / 1000;
+        S.bdT[k] = b.dataset.bpt === 'left' ? r3(Math.max(k > 0 ? S.bdT[k - 1] + st : 0, S.bdT[k] - st)) : r3(Math.min(k < S.bd.length - 1 ? S.bdT[k + 1] - st : 60, S.bdT[k] + st)); }
       else if (b.dataset.bpt === 'del') { if (S.bd.length <= 1) return toast('O bend precisa de pelo menos um ponto'); S.bd.splice(k, 1); S.bdT.splice(k, 1); S.bdSel = null; return redrawBend(); }
       redrawBend(); if (b.dataset.bpt === 'up' || b.dataset.bpt === 'down') bendPlay();
     });
