@@ -57,7 +57,7 @@
               const fx = {};
               if (kind === 'keys') nn = { m: n.isStringed ? st.tuning[ns - n.string] + n.fret : n.calculateRealValue(false, false), fx, _r: [k, j] };
               else nn = { s: ns - n.string, f: n.fret, fx, _r: [k, j] };
-              if (n.hasBend && n.bendPoints) fx.bend = n.bendPoints.map(p => Math.round(p.value));
+              if (n.hasBend && n.bendPoints) { let BPs = n.bendPoints.map(p => [Math.round(p.offset), Math.round(p.value)]); if (window.TSBend) BPs = window.TSBend.simplify(BPs); if (BPs.length === 4 && BPs[1][0] === BPs[2][0]) BPs.splice(2, 1); fx.bend = BPs.map(p => p[1]); const T = BPs.map(p => p[0]), L = T.length; if (!T.every((t, k) => t === (L > 1 ? Math.round(k / (L - 1) * 60) : 0))) fx.bendT = T; }
               if (n.vibrato) fx.vib = n.vibrato > 1 ? 2 : 1;
               if (n.slideOutType && SLOUT[n.slideOutType]) fx.slide = SLOUT[n.slideOutType]; else if (n.slideInType && SLIN[n.slideInType]) fx.slide = SLIN[n.slideInType];
               if (n.harmonicType && HT[n.harmonicType]) fx.harm = (n.harmonicType === 2 || n.harmonicType === 4) ? { t: HT[n.harmonicType], o: [12, 7, 5].reduce((a, o) => Math.abs(o - n.harmonicValue) < Math.abs(a - n.harmonicValue) ? o : a, 12) } : { t: HT[n.harmonicType] };
@@ -247,7 +247,7 @@
   }
   function applyFx(M, no, fx, ns) {
     no.bendPoints = null; no.maxBendPoint = null; no.bendType = 0;
-    if (fx.bend && fx.bend.length) fx.bend.forEach((v, k) => no.addBendPoint(new M.BendPoint(fx.bend.length > 1 ? Math.round(k / (fx.bend.length - 1) * 60) : 0, v)));
+    if (fx.bend && fx.bend.length) fx.bend.forEach((v, k) => no.addBendPoint(new M.BendPoint(Array.isArray(fx.bendT) && fx.bendT.length === fx.bend.length ? fx.bendT[k] : fx.bend.length > 1 ? Math.round(k / (fx.bend.length - 1) * 60) : 0, v)));
     no.vibrato = fx.vib ? (fx.vib > 1 ? 2 : 1) : 0;
     const sl = fx.slide === 1 || fx.slide === true ? 'shift' : fx.slide;
     no.slideOutType = sl && SLOUT_R[sl] ? SLOUT_R[sl] : 0; no.slideInType = sl && SLIN_R[sl] ? SLIN_R[sl] : 0;
@@ -286,7 +286,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -402,9 +402,9 @@
     }
     const SLD = { shift: ['/', 'Slide (troca de nota)'], legato: ['⌒/', 'Slide ligado'], outDown: ['↘', 'Sai deslizando para baixo'], outUp: ['↗', 'Sai deslizando para cima'], inBelow: ['⤴', 'Entra vindo de baixo'], inAbove: ['⤵', 'Entra vindo de cima'] };
     const slideOf = n => { const v = n && n.fx && n.fx.slide; return v === 1 || v === true ? 'shift' : v || null; };
-    const ptsOf = (b, len) => b.map((v, k) => [(b.length > 1 ? k / (b.length - 1) : 0) * len, v / 2]);
+    const ptsOf = (b, len, T) => b.map((v, k) => [(T && T.length === b.length ? T[k] / 60 : b.length > 1 ? k / (b.length - 1) : 0) * len, v / 2]);
     const mk = (tr, n, t, len, bt) => {
-      const fx = n.fx || {}, b = bendOf(n), sl = slideOf(n); let curve = b ? ptsOf(b, len) : [];
+      const fx = n.fx || {}, b = bendOf(n), sl = slideOf(n); let curve = b ? ptsOf(b, len, fx.bendT) : [];
       if (bt && bt.wh) curve = ptsOf(bt.wh, len);
       if (sl === 'outDown' || sl === 'outUp') curve = [[0, 0], [len * 0.6, 0], [len, sl === 'outDown' ? -5 : 5]];
       if (sl === 'inBelow' || sl === 'inAbove') curve = [[0, sl === 'inBelow' ? -3 : 3], [Math.min(0.09, len * 0.4), 0]];
@@ -520,7 +520,7 @@
               else { const m = n.m != null ? n.m : 60; no.octave = Math.floor(m / 12); no.tone = m % 12; }
               if (!drum) {
                 const bd = Array.isArray(fx.bend) ? fx.bend : fx.bend ? [0, 4] : null;
-                if (bd) bd.forEach((val, k) => no.addBendPoint(new M.BendPoint(bd.length > 1 ? Math.round(k / (bd.length - 1) * 60) : 0, val)));
+                if (bd) bd.forEach((val, k) => no.addBendPoint(new M.BendPoint(Array.isArray(fx.bendT) && fx.bendT.length === bd.length ? fx.bendT[k] : bd.length > 1 ? Math.round(k / (bd.length - 1) * 60) : 0, val)));
                 if (fx.vib) no.vibrato = fx.vib > 1 ? 2 : 1;
                 const sl = fx.slide === 1 || fx.slide === true ? 'shift' : fx.slide;
                 if (sl && SLOUT[sl]) no.slideOutType = SLOUT[sl]; if (sl && SLIN[sl]) no.slideInType = SLIN[sl];
@@ -732,6 +732,8 @@
         const bi = g.b, bb = tr.bars[bi], x0 = g.x0, bw = g.w, xs = g.xs;
         const topY = (L.showScore ? L.scoreTop : L.tabTop);
         h += `<text x="${x0 + 2}" y="${topY - 22}" font-size="9" fill="#b0399a">${bi + 1}</text>`;
+        { const is = barIssue(tr, bi); if (is) { const c = issueCol(is), yb = L.showScore ? (L.showTab ? L.tabBot + 6 : L.scoreBot + 6) : L.tabBot + 36;
+          h += `<rect class="barbad" x="${x0 + 2}" y="${yb}" width="${bw - 4}" height="3.2" rx="1.6" fill="${c}"/><text class="barbadtxt" x="${x0 + bw - 3}" y="${topY - 22}" font-size="8.5" font-weight="700" text-anchor="end" fill="${c}">${issueTxt(is)}</text>`; } }
         if (L.showScore) h += `<line x1="${x0 + bw}" y1="${L.scoreTop}" x2="${x0 + bw}" y2="${L.scoreBot}" stroke="${lineC}"/>`;
         if (L.showTab) h += `<line x1="${x0 + bw}" y1="${L.tabTop}" x2="${x0 + bw}" y2="${L.tabBot}" stroke="${lineC}"/>`;
         // tercinas: um colchete com "3" por grupo
@@ -790,7 +792,8 @@
       if (L.ot) L.ot.forEach((k, r) => {
         const t2 = S.tracks[k], yy = L.otTop + r * 15 + 7;
         h += `<g class="otrow" data-ot="${k}"><rect x="2" y="${yy - 6.5}" width="${W - 4}" height="13" rx="6.5" fill="${t2.color}" opacity=".1"/><circle cx="8" cy="${yy}" r="3.5" fill="${t2.color}"/><text x="14" y="${yy + 2.6}" font-size="7" font-weight="700" fill="#5b4d73">${esc((t2.name || '').slice(0, 2))}</text>`;
-        for (const g of G.bars) { const bb2 = t2.bars[g.b]; if (!bb2) continue; const xs2 = beatXs(bb2, g.w); bb2.forEach((bt, i) => { if (bt.notes.length) h += `<rect class="otnote" x="${g.x0 + xs2[i] - 3}" y="${yy - 3}" width="6" height="6" rx="1.5" fill="${t2.color}"/>`; }); }
+        for (const g of G.bars) { const bb2 = t2.bars[g.b]; if (!bb2) continue; const xs2 = beatXs(bb2, g.w); bb2.forEach((bt, i) => { if (bt.notes.length) h += `<rect class="otnote" x="${g.x0 + xs2[i] - 3}" y="${yy - 3}" width="6" height="6" rx="1.5" fill="${t2.color}"/>`; });
+          const is2 = barIssue(t2, g.b); if (is2) h += `<circle class="otbad" cx="${g.x0 + g.w - 5}" cy="${yy}" r="3.2" fill="${issueCol(is2)}"/>`; }
         h += '</g>';
       });
       if (L.showTab) {   // palm mute: um "PM" por grupo, com linha tracejada
@@ -1081,7 +1084,7 @@
       const bt = beat(), n = bt.notes.find(n => n.s === S.c.s), m = tr.tuning[S.c.s] + f;
       if (n && n.f === f) { snap(); bt.notes.splice(bt.notes.indexOf(n), 1); render(); return toast('Casa ' + f + ' tirada da corda ' + (S.c.s + 1)); }
       if (n) { snap(); n.f = f; S.c.step = stepOf(tr, m); previewBeat(tr, bt); return render(); }   // outra casa na mesma corda: troca (os efeitos da nota continuam)
-      snap(); bt.notes.push(N(S.c.s, f));
+      snap(); splitRest(bt); bt.notes.push(N(S.c.s, f));
       S.c.step = stepOf(tr, m); previewBeat(tr, bt); render();
     }
     function putPitch(m) {
@@ -1091,12 +1094,12 @@
       if (same) { snap(); bt.notes.splice(bt.notes.indexOf(same), 1); S.c.step = stepOf(tr, m); render(); return toast(pname(m) + ' tirada da batida'); }   // tocar de novo tira
       const pos = place(tr, m, S.c.s, bt, null);
       if (!pos) return nope(tr.tuning ? 'Essa nota não cabe numa corda livre desta batida' : 'Essa nota não cabe neste instrumento');
-      snap(); bt.notes.push(Object.assign({ fx: {} }, pos));
+      snap(); splitRest(bt); bt.notes.push(Object.assign({ fx: {} }, pos));
       if (pos.s != null) S.c.s = pos.s; S.c.step = stepOf(tr, m); previewBeat(tr, bt); render();
     }
     function toggleDrum(p) {
       if (T().kind !== 'drum') return nope('Vá para a trilha de bateria (Compasso·Trilha ▼)');
-      snap(); const bt = beat(), k = bt.notes.findIndex(n => n.p === p); if (k >= 0) bt.notes.splice(k, 1); else { bt.notes.push({ p }); previewBeat(T(), bt); } render();
+      snap(); const bt = beat(), k = bt.notes.findIndex(n => n.p === p); if (k >= 0) bt.notes.splice(k, 1); else { splitRest(bt); bt.notes.push({ p }); previewBeat(T(), bt); } render();
     }
     function del() { const bt = beat(); const n = noteAtCursor(); snap(); if (n) bt.notes.splice(bt.notes.indexOf(n), 1); else { bt.notes = []; delete bt.chord; } render(); }
     // acordes: forma de pestana com a tônica na 6ª corda (forma de Mi) ou na 5ª (forma de Lá)
@@ -1105,7 +1108,7 @@
     function putChord() {
       const tr = T(), r = S.chRoot, ty = CT[S.chType], name = CIF[r] + S.chType;
       if (tr.kind === 'drum') return nope('A bateria não tem acordes');
-      const bt = beat(); snap();
+      const bt = beat(); snap(); splitRest(bt);
       if (tr.kind === 'gtr') {
         const fe = ((r - 40) % 12 + 12) % 12, fa = ((r - 45) % 12 + 12) % 12, useE = fe <= fa + 1;
         const base = useE ? fe : fa, shape = useE ? ty.e : ty.a; bt.notes = [];
@@ -1151,7 +1154,7 @@
       } else if (S.kb === 'rhythm') {
         const bt = beat() || {};
         const D = [[1, '𝅝', 'Semibreve'], [2, '𝅗𝅥', 'Mínima'], [4, '♩', 'Semínima'], [8, '♪', 'Colcheia'], [16, '𝅘𝅥𝅯', 'Semicolch.'], [32, '𝅘𝅥𝅰', 'Fusa']];
-        k.innerHTML = '<div class="kinfo">Duração da batida do cursor</div><div class="grid2">' + D.map(([d, g, n]) => `<button data-dur="${d}" class="${bt.d === d ? 'on' : ''}"><span class="g">${g}</span>${n}</button>`).join('') +
+        k.innerHTML = '<div class="kinfo">Duração da batida do cursor · notas novas em pausa entram como <b>' + ({ 1: 'semibreve', 2: 'mínima', 4: 'semínima', 8: 'colcheia', 16: 'semicolcheia', 32: 'fusa', 64: 'semifusa' }[S.dur || 4] || '') + '</b></div><div class="grid2">' + D.map(([d, g, n]) => `<button data-dur="${d}" class="${bt.d === d ? 'on' : ''}"><span class="g">${g}</span>${n}</button>`).join('') +
           `<button data-act="dot" class="${bt.dot ? 'on' : ''}"><span class="g">•</span>Ponto</button><button data-act="tup" class="${bt.tup ? 'on' : ''}"><span class="g">³</span>Tercina</button><button data-act="rest"><span class="g">𝄽</span>Pausa</button><button data-act="addbeat"><span class="g">＋</span>Nova batida</button></div>` +
           `<div class="kinfo" style="margin-top:9px">Mover na partitura anda: <span class="seg"><button data-step="scale" class="${S.step === 'scale' ? 'on' : ''}">pela escala</button><button data-step="semi" class="${S.step === 'semi' ? 'on' : ''}">meio em meio tom</button></span></div>`;
       } else {
@@ -1188,7 +1191,7 @@
       if (d.step) { S.step = d.step; return render(); }
       if (d.root != null) { S.chRoot = +d.root; return renderKbd(); }
       if (d.ctype != null) { S.chType = d.ctype; return renderKbd(); }
-      if (d.dur) { if (selList().length) return rhythmSel(bt => { bt.d = +d.dur; }, 'duração'); snap(); beat().d = +d.dur; fitBar(T(), S.c.b); return render(); }
+      if (d.dur) { S.dur = +d.dur; if (selList().length) return rhythmSel(bt => { bt.d = +d.dur; }, 'duração'); snap(); beat().d = +d.dur; fitBar(T(), S.c.b); return render(); }
       if (d.fx) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); snap(); const on = !tg.every(x => x.n.fx && x.n.fx[d.fx]); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (on) x.n.fx[d.fx] = 1; else delete x.n.fx[d.fx]; }); if (on) preview(T(), tg[0].n); return render(); }
       if (d.fxv) { const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const lv = (Math.max(...tg.map(x => (x.n.fx || {}).vib || 0)) + 1) % 3; snap(); tg.forEach(x => { x.n.fx = x.n.fx || {}; if (lv) x.n.fx.vib = lv; else delete x.n.fx.vib; }); if (lv) preview(T(), tg[0].n); toast(['Vibrato desligado', 'Vibrato leve', 'Vibrato largo'][lv]); return render(); }
       if (d.fxo === 'bend') return openBend();
@@ -1210,6 +1213,69 @@
     const selHas = (b, i) => !!(S.sel && S.sel.t === S.c.t && S.sel.keys.has(sk(b, i)));
     const selCount = () => S.sel && S.sel.t === S.c.t ? selList().length : 0;
     // aplica uma mudança de ritmo em todas as batidas marcadas; cada compasso mexido se completa (ou encolhe) depois da última marcada
+    // nota posta numa pausa maior que a duração escolhida: a nota ocupa só a duração escolhida e o resto continua pausa
+    function splitRest(bt) {
+      if (!bt || bt.notes.length || bt.tup || bt.tn) return;
+      const want = { d: S.dur || 4, notes: [] };
+      if (ATS.tk(bt) <= ATS.tk(want) + 1) return;
+      bt.d = want.d; bt.dot = false; delete bt.dd;
+      const b = T().bars.indexOf(bar()); if (b >= 0) fitBar(T(), b);
+    }
+    /* ---------- compasso certo? (falta tempo, sobra tempo, tercina incompleta) ---------- */
+    function barIssue(tr, b) {
+      const bb = tr.bars[b], m = BM()[b]; if (!bb || (m && m[3])) return null;
+      let acc = 0, unit = 0, gs = -1;
+      for (let i = 0; i < bb.length; i++) {
+        const bt = bb[i];
+        if (!bt.tup) { if (gs >= 0) return { kind: 'tup', i: gs }; continue; }
+        const u = (1 / bt.d) * (bt.dot ? 1.5 : 1); if (gs < 0) { gs = i; unit = u; acc = 0; } acc += u;
+        if (acc >= unit * 3 - 1e-6) gs = -1;
+      }
+      if (gs >= 0) return { kind: 'tup', i: gs };
+      const len = barLenT(bb), cap = capOf(b);
+      if (len < cap - 1) return { kind: 'short', ticks: cap - len };
+      if (len > cap + 1) return { kind: 'over', ticks: len - cap };
+      return null;
+    }
+    const temposTxt = t => { const q = Math.round(t / 240); if (!q) return 'um pouquinho'; const w = Math.floor(q / 4), f = ['', '¼', '½', '¾'][q % 4]; return (w ? w + (f ? ' e ' + f : '') : f) + (q <= 4 ? ' tempo' : ' tempos'); };
+    const issueTxt = is => is.kind === 'short' ? 'falta ' + temposTxt(is.ticks) : is.kind === 'over' ? 'sobra ' + temposTxt(is.ticks) : 'tercina incompleta';
+    const issueCol = is => is.kind === 'short' ? '#FF9901' : '#d1344f';
+    function fixBar(kind) {
+      const tr = T(), b = S.c.b, bb = tr.bars[b], is = barIssue(tr, b); if (!is) return;
+      snap();
+      if (is.kind === 'short') { bb.push(...restsFor(is.ticks, barLenT(bb))); toast('Compasso ' + (b + 1) + ' completado com pausas'); }
+      else if (is.kind === 'tup') {
+        const g0 = bb[is.i], u = (1 / g0.d) * (g0.dot ? 1.5 : 1); let acc = 0, e = is.i; while (e < bb.length && bb[e].tup) { acc += (1 / bb[e].d) * (bb[e].dot ? 1.5 : 1); e++; }
+        const miss = Math.round((u * 3 - acc) / u); for (let k = 0; k < miss; k++) bb.splice(e + k, 0, B(g0.d, [], { tup: 3, dot: g0.dot }));
+        fitBar(tr, b, e + miss - 1); toast('Tercina completada com pausas');
+      } else {   // sobra: as últimas batidas vão para o começo do próximo compasso
+        const cap = capOf(b), moved = []; let len = barLenT(bb);
+        while (len > cap + 1 && bb.length > 1) { const last = bb.pop(); len -= ATS.tk(last); moved.unshift(last); }
+        if (len > cap + 1) { bb.push(...moved); S.hist.pop(); return nope('Esta batida sozinha já é maior que o compasso: encurte a duração dela'); }
+        if (len < cap - 1) bb.push(...restsFor(cap - len, len));
+        const nb = b + 1; if (nb >= tr.bars.length) insertBars(nb, 1);
+        const b2 = tr.bars[nb]; b2.splice(0, 0, ...moved); fitBar(tr, nb, moved.length - 1);
+        S.c.i = Math.min(S.c.i, bb.length - 1);
+        toast(moved.length + (moved.length > 1 ? ' batidas foram' : ' batida foi') + ' para o compasso ' + (nb + 1));
+      }
+      syncCursorFromBeat(); render();
+    }
+    // lista de compassos errados em todas as trilhas
+    // no Concluir, só avisa dos compassos que mudaram nesta edição (os que já vieram assim no arquivo ficam só marcados)
+    function newIssues() { return allIssues().filter(x => { const t = S.tracks[x.ti], o = t._ti, K = o != null && IMP.keys[o]; return !K || !K.includes(JSON.stringify(t.bars[x.b])); }); }
+    function allIssues() { const out = []; S.tracks.forEach((t, ti) => t.bars.forEach((bb, b) => { const is = barIssue(t, b); if (is) out.push({ ti, b, is }); })); return out; }
+    function issuesSheet() {
+      const L = newIssues(), byT = {};
+      L.forEach(x => { (byT[x.ti] = byT[x.ti] || []).push(x); });
+      openBS(`<h3>Compassos com o tempo errado</h3><p class="hint" style="margin-top:0">Todo compasso precisa fechar certinho no tamanho dele. Estes, que você mexeu, não fecham:</p><div class="list">` +
+        Object.entries(byT).map(([ti, xs]) => xs.slice(0, 12).map(x => `<div class="li"><div class="t"><b>${esc(S.tracks[ti].name)} · compasso ${x.b + 1}</b><small style="color:${issueCol(x.is)}">${issueTxt(x.is)}</small></div><button class="mini" data-goiss="${ti}:${x.b}">Ir até lá</button></div>`).join('') + (xs.length > 12 ? `<p class="hint">… e mais ${xs.length - 12} em ${esc(S.tracks[ti].name)}</p>` : '')).join('') +
+        `</div><div class="row3"><button data-goiss="cancel">Continuar editando</button><button data-finishforce="1" style="background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600">Concluir assim mesmo</button></div>`);
+    }
+    $('bs').addEventListener('click', e => {
+      const g = e.target.closest('[data-goiss]'); if (g) { closeBS(); if (g.dataset.goiss === 'cancel') return; const [ti, b] = g.dataset.goiss.split(':').map(Number); goTrack(ti); S.padMode = 'notes'; S.c.b = b; S.c.i = 0; syncCursorFromBeat(); render(); return; }
+      const f = e.target.closest('[data-finishforce]'); if (f) { closeBS(); finishForce(); }
+    });
+    function finishForce() { finish(true); }
     function rhythmSel(fn, what) {
       const tr = T(), sl = selList(); snap();
       sl.forEach(([b, i]) => fn(tr.bars[b][i]));
@@ -1324,7 +1390,7 @@
     }
 
     /* ---------- editor de bend ---------- */
-    const BPRE = [['Bend 1 tom', [0, 4]], ['Bend ½ tom', [0, 2]], ['Bend e volta', [0, 4, 0]], ['Pré-bend e solta', [4, 0]], ['Bend, volta, bend', [0, 4, 0, 4]], ['Sobe 1, desce ½, sobe ¾', [0, 4, 2, 3]]];
+    const BPRE = [['Bend 1 tom', [0, 4]], ['Bend ½ tom', [0, 2]], ['Bend rápido e segura', [0, 4, 4], [0, 15, 60]], ['Bend e volta', [0, 4, 0]], ['Sobe, segura e volta', [0, 4, 4, 0], [0, 15, 40, 60]], ['Pré-bend e solta', [4, 4, 0], [0, 20, 60]], ['Pré-bend (já esticada)', [4, 4]]];
     const tons = q => QT(q) + (q === 4 ? ' tom' : q > 4 ? ' tons' : q ? ' tom' : '');
     function bendDesc(d) {
       if (!d.length) return 'Escolha onde o bend começa';
@@ -1332,13 +1398,113 @@
       for (let k = 1; k < d.length; k++) { const x = d[k] - d[k - 1]; p.push(x > 0 ? 'sobe até ' + tons(d[k]) : x < 0 ? (d[k] ? 'desce até ' + tons(d[k]) : 'volta ao normal') : 'segura'); }
       return p.join(' → ');
     }
-    function openBend() { if (!pitched()) return nope('A bateria não tem bend'); S.bdMode = 'bend'; const tg = targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); S.bd = (bendOf((tg.find(x => bendOf(x.n)) || tg[0]).n) || [0, 4]).slice(); bendSheet(); }
+    function openBend() { if (!pitched()) return nope('A bateria não tem bend'); S.bdMode = 'bend'; const tg = T().kind === 'keys' ? beatTargets().flatMap(bt => bt.notes.map(n => ({ n, bt }))) : targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const n0 = (tg.find(x => bendOf(x.n)) || tg[0]).n; S.bd = (bendOf(n0) || [0, 4]).slice(); S.bdT = bendPosOf(S.bd, n0.fx && n0.fx.bendT); S.bdSel = null; S.bdBeat = (tg.find(x => bendOf(x.n)) || tg[0]).bt; bendSheet(); }
     const WPRE = [['Mergulho 1 tom', [0, -4]], ['Mergulho 2 tons', [0, -8]], ['Mergulho e volta', [0, -8, 0]], ['Cai e sobe (gargarejo)', [0, -4, 0, -4, 0]], ['Começa baixo e sobe', [-8, 0]], ['Puxa para cima ½', [0, 2]]];
     function whLabel(b) { const sg = v => (v < 0 ? '−' : '') + QT(Math.abs(v)); const p = []; if (b[0]) p.push('de ' + sg(b[0])); for (let k = 1; k < b.length; k++) { const d = b[k] - b[k - 1]; if (d) p.push((d > 0 ? '↑' : '↓') + sg(b[k])); } return p.join(' '); }
     // batidas que recebem a alavanca: as selecionadas, senão a do cursor
     function beatTargets() { const L = selList(), tr = T(); if (L.length) return L.map(([b, i]) => tr.bars[b][i]); return beat() ? [beat()] : []; }
     function openWh() { if (!stringed()) return nope('Alavanca é para guitarra e baixo'); const bt = beatTargets(); if (!bt.some(b => b.notes.length)) return nope('Ponha o cursor numa batida com notas'); S.bdMode = 'wh'; S.bd = ((bt.find(b => b.wh) || {}).wh || [0, -8]).slice(); bendSheet(); }
+    const eqPos = n => Array.from({ length: n }, (_, k) => n > 1 ? Math.round(k / (n - 1) * 60) : 0);
+    function bendPosOf(vals, T) { return Array.isArray(T) && T.length === vals.length ? T.slice() : eqPos(vals.length); }
+    // geometria do gráfico do bend (grande): tempo da nota na horizontal, altura (tons) na vertical
+    const BG = { W: 340, H: 214, X0: 30, X1: 326, Y0: 24, Y1: 190 };
+    function bendRange() { return T().kind === 'keys' ? { lo: -4, hi: 4 } : { lo: 0, hi: 12 }; }   // escala fixa: o ponto fica embaixo do dedo enquanto arrasta
+    const bx = p => BG.X0 + p / 60 * (BG.X1 - BG.X0);
+    const byOf = R => v => BG.Y1 - (v - R.lo) / (R.hi - R.lo) * (BG.Y1 - BG.Y0);
+    const tonTxt = v => { const a = Math.abs(v), w = Math.floor(a / 4), f = ['', '¼', '½', '¾'][a % 4]; return (v < 0 ? '−' : '') + (w ? w + f : f || '0'); };
+    function bendGraph() {
+      const d = S.bd, P = S.bdT, R = bendRange(), by = byOf(R), keys = T().kind === 'keys';
+      let g = '';
+      // linhas de altura (a cada ½ tom) com o valor em tons
+      for (let v = R.lo; v <= R.hi; v += 2) g += `<line x1="${BG.X0}" x2="${BG.X1}" y1="${by(v)}" y2="${by(v)}" stroke="${v ? '#e6dff0' : '#8e82a3'}" stroke-width="${v ? 1 : 1.4}"/><text x="${BG.X0 - 5}" y="${by(v) + 3.5}" font-size="10" text-anchor="end" fill="#6b5a86">${tonTxt(v)}</text>`;
+      // linhas de tempo: em tempos (semínimas) se a nota tem 1 ou mais; senão, em frações da nota
+      const bt = S.bdBeat, beats = bt ? ATS.tk(bt) / 960 : 1, nT = beats >= 1 && Math.abs(beats - Math.round(beats)) < 0.01 && beats <= 8 ? Math.round(beats) : 0;
+      const divs = nT ? nT : 4;
+      for (let k = 0; k <= divs; k++) { const x = BG.X0 + k / divs * (BG.X1 - BG.X0); g += `<line x1="${x}" x2="${x}" y1="${BG.Y0 - 6}" y2="${BG.Y1}" stroke="#efe9f6" stroke-dasharray="${k && k < divs ? '3 3' : ''}"/>`;
+        if (k < divs) g += `<text x="${x + (BG.X1 - BG.X0) / divs / 2}" y="${BG.H - 6}" font-size="9.5" text-anchor="middle" fill="#8e82a3">${nT ? 'tempo ' + (k + 1) : ['1º ¼', '2º ¼', '3º ¼', '4º ¼'][k]}</text>`; }
+      if (d.length) {
+        // curva: sobe/desce em "S", como a corda sendo esticada
+        let path = `M${bx(P[0])} ${by(d[0])}`;
+        for (let k = 1; k < d.length; k++) { const xa = bx(P[k - 1]), xb = bx(P[k]), ya = by(d[k - 1]), yb = by(d[k]), cx = (xa + xb) / 2; path += d[k] === d[k - 1] ? ` L${xb} ${yb}` : ` C${cx} ${ya} ${cx} ${yb} ${xb} ${yb}`; }
+        if (P[d.length - 1] < 60) path += ` L${bx(60)} ${by(d[d.length - 1])}`;
+        g += `<path d="${path}" fill="none" stroke="#642A90" stroke-width="3.2" stroke-linecap="round"/>`;
+        // setas e números
+        if (d[0]) g += `<text x="${bx(P[0]) + 4}" y="${by(d[0]) - 10}" font-size="11" font-weight="800" fill="#b0399a">pré ${tonTxt(d[0])}</text>`;
+        for (let k = 1; k < d.length; k++) { const dv = d[k] - d[k - 1]; if (!dv) continue; const x = bx(P[k]), y = by(d[k]);
+          g += `<text x="${x}" y="${y + (dv > 0 ? -14 : 22)}" font-size="12" font-weight="800" text-anchor="middle" fill="${dv > 0 ? '#642A90' : '#b0399a'}">${dv > 0 ? '↑' : '↓'} ${tonTxt(d[k])}</text>`; }
+        d.forEach((v, k) => { const on = S.bdSel === k; g += `<circle class="bpt" data-k="${k}" cx="${bx(P[k])}" cy="${by(v)}" r="${on ? 10 : 8}" fill="${on ? '#FF9901' : '#fff'}" stroke="${on ? '#b86a00' : '#642A90'}" stroke-width="2.6"/>`; });
+      }
+      if (keys) g += `<text x="${BG.X1}" y="14" font-size="9" text-anchor="end" fill="#8e82a3">roda: para cima e para baixo</text>`;
+      return g;
+    }
+    function bendPtInfo() {
+      const k = S.bdSel; if (k == null || k >= S.bd.length) return 'Arraste um ponto: para cima/baixo muda a altura, para os lados muda o tempo. Toque num lugar vazio para criar um ponto.';
+      const bt = S.bdBeat, beats = bt ? ATS.tk(bt) / 960 : 1, t = S.bdT[k] / 60 * beats, frac = q => { const w = Math.floor(q), f = ['', '¼', '½', '¾'][Math.round((q - w) * 4) % 4]; return (w ? w + f : f || '0'); };
+      return `<b>Ponto ${k + 1}</b>: ${S.bd[k] ? tonTxt(S.bd[k]) + (Math.abs(S.bd[k]) > 4 ? ' tons' : ' tom') : 'normal (sem esticar)'} · ${S.bdT[k] === 0 ? 'no começo da nota' : 'depois de ' + frac(t) + ' tempo' + (t > 1 ? 's' : '')}`;
+    }
     function bendSheet() {
+      if (S.bdMode === 'wh') return bendSheetWh();
+      const keys = T().kind === 'keys', n = keys ? beatTargets().length : targets().length;
+      if (!S.bdT || S.bdT.length !== S.bd.length) S.bdT = eqPos(S.bd.length);
+      openBS(`<h3>${keys ? 'Pitch bend (roda)' : 'Bend'}${n > 1 ? ' em ' + n + (keys ? ' batidas' : ' notas') : ''}</h3>
+        <div class="presets">${BPRE.map(([l], i) => `<button data-bp="${i}">${l}</button>`).join('')}</div>
+        <svg class="bgraph big" id="bgraph" viewBox="0 0 ${BG.W} ${BG.H}">${bendGraph()}</svg>
+        <div class="bdesc" id="bdesc">${bendPtInfo()}</div>
+        <div class="bctl ${S.bdSel == null ? 'off' : ''}">${[['up', '▲ ¼ tom'], ['down', '▼ ¼ tom'], ['left', '◀ antes'], ['right', 'depois ▶'], ['del', 'Apagar ponto']].map(([k, l]) => `<button data-bpt="${k}" ${S.bdSel == null ? 'disabled' : ''}>${l}</button>`).join('')}</div>
+        <div class="row3"><button data-bplay="1">▶ Ouvir</button><button data-bnone="1">Sem bend</button><button data-bapply="1" style="background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600">Aplicar</button></div>
+        <p class="hint">${keys ? 'No teclado o bend é a <b>roda de pitch</b>: ela entorta <b>todas as notas da batida</b> juntas (para cima ou para baixo, até 1 tom).' : '½ = meio tom (uma casa) · 1 = um tom (duas casas). Para começar já esticada (pré-bend), suba o 1º ponto. A curva acompanha o tempo da nota: o ponto no meio do gráfico acontece no meio da nota. Até 4 pontos: começo, um trecho parado (os 2 do meio andam juntos na altura) e o fim.'} Ao soltar um ponto, o som toca para você conferir de ouvido.</p>`);
+      wireBendGraph();
+    }
+    function redrawBend() { const g = $('bgraph'); if (g) g.innerHTML = bendGraph(); const i = $('bdesc'); if (i) i.innerHTML = bendPtInfo(); const c = ROOT.querySelector('.bctl'); if (c) { c.classList.toggle('off', S.bdSel == null); c.querySelectorAll('button').forEach(b => { b.disabled = S.bdSel == null; }); } }
+    function bendPlay() {
+      const tr = T(), keys = tr.kind === 'keys', bd = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]], bT = S.bd.length > 1 ? S.bdT : [0, 60];
+      if (keys) { const bt = beatTargets().find(b => b.notes.length); if (!bt) return; atHear(tr, [{ d: bt.d, dot: bt.dot, notes: bt.notes.map(n => Object.assign(JSON.parse(JSON.stringify(n)), { fx: Object.assign({}, n.fx, { bend: bd.slice(), bendT: bT.slice(), tie: 0 }) })) }]); return; }
+      const tg = targets(); if (!tg.length) return; const bt = S.bdBeat || tg[0].bt;
+      atHear(tr, [{ d: bt.d, dot: bt.dot, notes: [Object.assign(JSON.parse(JSON.stringify(tg[0].n)), { fx: Object.assign({}, tg[0].n.fx, { bend: bd.slice(), bendT: bT.slice(), tie: 0 }) })] }]);
+    }
+    // com 4 pontos, os 2 do meio formam o trecho parado (formato do Guitar Pro): mudam de altura juntos
+    function setVal(k, v) { S.bd[k] = v; if (S.bd.length === 4 && (k === 1 || k === 2)) S.bd[3 - k] = v; }
+    function wireBendGraph() {
+      const svg = $('bgraph'); if (!svg) return;
+      let drag = null;
+      const toSvg = e => { try { const q = svg.createSVGPoint(); q.x = e.clientX; q.y = e.clientY; const r = q.matrixTransform(svg.getScreenCTM().inverse()); return { x: r.x, y: r.y }; } catch (er) { const r = svg.getBoundingClientRect(), k = BG.W / r.width; return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; } };
+      const R = () => bendRange();
+      const valAt = y => { const r = R(); return Math.max(r.lo, Math.min(r.hi, Math.round(r.lo + (BG.Y1 - y) / (BG.Y1 - BG.Y0) * (r.hi - r.lo)))); };
+      const posAt = x => Math.max(0, Math.min(60, Math.round((x - BG.X0) / (BG.X1 - BG.X0) * 60 / 5) * 5));
+      svg.addEventListener('pointerdown', e => {
+        e.preventDefault(); const p = toSvg(e), by = byOf(R());
+        let best = -1, bd = 1e9; S.bd.forEach((v, k) => { const dd = Math.hypot(bx(S.bdT[k]) - p.x, by(v) - p.y); if (dd < bd) { bd = dd; best = k; } });
+        if (best >= 0 && bd < 24) { S.bdSel = best; drag = { k: best, moved: false }; }
+        else {   // ponto novo onde tocou
+          const pos = posAt(p.x), v = valAt(p.y); if (S.bd.length >= 4) { toast('No máximo 4 pontos (começo, um trecho parado e o fim). Para subir e descer várias vezes, use notas ligadas.'); return; }
+          if (S.bdT.includes(pos)) return;
+          let at = S.bdT.findIndex(t => t > pos); if (at < 0) at = S.bd.length;
+          S.bd.splice(at, 0, v); S.bdT.splice(at, 0, pos); S.bdSel = at; drag = { k: at, moved: true };
+          if (S.bd.length === 4) { if (at === 1 || at === 2) S.bd[at] = S.bd[3 - at]; else S.bd[at === 0 ? 1 : 2] = S.bd[at === 0 ? 2 : 1]; }
+        }
+        try { svg.setPointerCapture(e.pointerId); } catch (er) { /* ok */ }
+        redrawBend();
+      });
+      svg.addEventListener('pointermove', e => {
+        if (!drag) return; const p = toSvg(e), k = drag.k;
+        const v = valAt(p.y); let pos = posAt(p.x);
+        const lo = k > 0 ? S.bdT[k - 1] + 5 : 0, hi = k < S.bd.length - 1 ? S.bdT[k + 1] - 5 : 60; pos = Math.max(lo, Math.min(hi, pos));
+        if (v !== S.bd[k] || pos !== S.bdT[k]) { setVal(k, v); S.bdT[k] = pos; drag.moved = true; redrawBend(); }
+      });
+      const up = () => { if (!drag) return; const mv = drag.moved; drag = null; if (mv) bendPlay(); };
+      svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    }
+    $('bs').addEventListener('click', e => {
+      const b = e.target.closest('[data-bpt]'); if (!b || S.bdMode !== 'bend') return;
+      const k = S.bdSel; if (k == null) return; const r = bendRange();
+      if (b.dataset.bpt === 'up') setVal(k, Math.min(r.hi, S.bd[k] + 1));
+      else if (b.dataset.bpt === 'down') setVal(k, Math.max(r.lo, S.bd[k] - 1));
+      else if (b.dataset.bpt === 'left') S.bdT[k] = Math.max(k > 0 ? S.bdT[k - 1] + 5 : 0, S.bdT[k] - 5);
+      else if (b.dataset.bpt === 'right') S.bdT[k] = Math.min(k < S.bd.length - 1 ? S.bdT[k + 1] - 5 : 60, S.bdT[k] + 5);
+      else if (b.dataset.bpt === 'del') { if (S.bd.length <= 1) return toast('O bend precisa de pelo menos um ponto'); S.bd.splice(k, 1); S.bdT.splice(k, 1); S.bdSel = null; return redrawBend(); }
+      redrawBend(); if (b.dataset.bpt === 'up' || b.dataset.bpt === 'down') bendPlay();
+    });
+    function bendSheetWh() {
       const wh = S.bdMode === 'wh', d = S.bd, n = wh ? beatTargets().length : targets().length, top = Math.max(wh ? 2 : 8, ...d, 0), bot = Math.min(0, ...d, wh ? -8 : 0), Wg = 330, Hg = 132, px = k => 34 + (d.length > 1 ? k / (d.length - 1) : 0.5) * (Wg - 50), py = v => Hg - 14 - (v - bot) / (top - bot) * (Hg - 30);
       const sg = v => (v < 0 ? '−' : '') + QT(Math.abs(v));
       let g = ''; for (let v = Math.ceil(bot / 2) * 2; v <= top; v += 2) g += `<line x1="30" x2="${Wg - 8}" y1="${py(v)}" y2="${py(v)}" stroke="${v ? '#ddd3ea' : '#8e82a3'}"/><text x="4" y="${py(v) + 3}" font-size="9" fill="#6b5a86">${sg(v)}</text>`;
@@ -1418,7 +1584,10 @@
       }
       $('cardHead').textContent = head; $('cardMain').textContent = main; $('cardTags').innerHTML = tags.join('');
       $('addHere').hidden = S.padMode === 'nav';
+      const is = S.padMode !== 'sel' ? barIssue(tr, S.c.b) : null, cw = $('cardWarn'); cw.hidden = !is;
+      if (is) cw.innerHTML = `<span style="color:${issueCol(is)}">Compasso ${S.c.b + 1}: ${issueTxt(is)}</span><button data-fix="1">${is.kind === 'short' ? 'Completar com pausas' : is.kind === 'over' ? 'Levar a sobra para o próximo' : 'Completar a tercina'}</button>`;
     }
+    $('cardWarn').addEventListener('click', e => { if (e.target.closest('[data-fix]')) fixBar(); });
     function keySheet() {
       openBS(`<h3>Tom e escala</h3><p class="hint" style="margin-top:0">Escolha o tom da música. As teclas ficam coloridas: <b style="color:#ffd9a0">laranja</b> = tônica, <b style="color:#d9c6f5">roxo</b> = notas da escala, apagado = fora da escala.</p>
         <div class="two"><div><label>Tom</label><select id="root">${NAMES.map((n, i) => `<option value="${i}" ${i === S.root ? 'selected' : ''}>${n} (${CIF[i]})</option>`).join('')}</select></div>
@@ -1475,8 +1644,8 @@
     /* compassos numerados na linha da trilha: arrastar para os lados e tocar para ir */
     let stripKey = '', stripTouched = 0, stripCur = -1, stripDown = false;
     function renderStrip(curB) {
-      const tr = T(), el = $('tlStrip'), key = S.c.t + '|' + tr.color + '|' + tr.bars.map(bb => occ(bb) ? 1 : 0).join('');
-      if (key !== stripKey) { stripKey = key; el.innerHTML = tr.bars.map((bb, b) => `<b data-sb="${b}" class="${occ(bb) ? 'f' : ''}" style="${occ(bb) ? 'background:' + tr.color : ''}">${b + 1}</b>`).join(''); }
+      const tr = T(), el = $('tlStrip'), bad = tr.bars.map((bb, b) => { const is = barIssue(tr, b); return is ? (is.kind === 'short' ? 's' : 'o') : ''; }), key = S.c.t + '|' + tr.color + '|' + tr.bars.map(bb => occ(bb) ? 1 : 0).join('') + '|' + bad.join(',');
+      if (key !== stripKey) { stripKey = key; el.innerHTML = tr.bars.map((bb, b) => `<b data-sb="${b}" class="${occ(bb) ? 'f' : ''}${bad[b] ? ' bad' + bad[b] : ''}" style="${occ(bb) ? 'background:' + tr.color : ''}">${b + 1}</b>`).join(''); }
       const old = el.querySelector('b.c'); if (old) old.classList.remove('c');
       const c = el.children[curB]; if (!c) return; c.classList.add('c');
       const moved = curB !== stripCur; stripCur = curB;
@@ -1614,7 +1783,7 @@
     bs.addEventListener('click', e => {
       const b = e.target.closest('[data-bp],[data-bv],[data-bh],[data-bu],[data-br],[data-bplay],[data-bnone],[data-bapply],[data-ht],[data-hoff],[data-trm],[data-tr],[data-trs]'); if (!b) return;
       const d = b.dataset, tr = T();
-      if (d.bp != null) { S.bd = (S.bdMode === 'wh' ? WPRE : BPRE)[+d.bp][1].slice(); return bendSheet(); }
+      if (d.bp != null) { const PR = (S.bdMode === 'wh' ? WPRE : BPRE)[+d.bp]; S.bd = PR[1].slice(); S.bdT = PR[2] ? PR[2].slice() : eqPos(S.bd.length); S.bdSel = null; if (S.bdMode !== 'wh') { bendSheet(); return bendPlay(); } return bendSheet(); }
       if (d.bv != null) { if (S.bd.length >= 8) return toast('Máximo de 8 pontos'); S.bd.push(+d.bv); return bendSheet(); }
       if (d.bh) { if (!S.bd.length) return; S.bd.push(S.bd[S.bd.length - 1]); return bendSheet(); }
       if (d.bu) { S.bd.pop(); return bendSheet(); }
@@ -1627,13 +1796,15 @@
         beatTargets().forEach(bt => { if (d.bapply) bt.wh = bd.slice(); else delete bt.wh; });
         closeBS(); render(); toast(d.bapply ? 'Alavanca: ' + whLabel(bd) : 'Alavanca retirada'); return;
       }
+      if (d.bplay && S.bdMode === 'bend') return bendPlay();
       if (d.bplay) { const tg = targets(); if (!tg.length || !S.bd.length) return; const bd = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]];
         if (atHear(tr, [{ d: 2, notes: [Object.assign(JSON.parse(JSON.stringify(tg[0].n)), { fx: Object.assign({}, tg[0].n.fx, { bend: bd.slice(), tie: 0 }) })] }])) return; voice(Object.assign(mk(tr, tg[0].n, 0, 1.4), { curve: bd.map((v, k) => [k / (bd.length - 1) * 1.4, v / 2]) }), actx().currentTime); return; }
       if (d.bnone || d.bapply) {
-        const tg = targets(); if (!tg.length) return closeBS();
+        // teclado: a roda entorta todas as notas da batida
+        const tg = T().kind === 'keys' ? beatTargets().flatMap(bt => bt.notes.map(n => ({ n, bt }))) : targets(); if (!tg.length) return closeBS();
         if (d.bapply && !S.bd.length) return toast('Escolha pelo menos um ponto');
-        snap(); const bd = S.bd.length > 1 ? S.bd.slice() : [S.bd[0], S.bd[0]];
-        tg.forEach(x => { x.n.fx = x.n.fx || {}; if (d.bapply) x.n.fx.bend = bd.slice(); else delete x.n.fx.bend; });
+        snap(); const bd = S.bd.length > 1 ? S.bd.slice() : [S.bd[0], S.bd[0]], bT = S.bd.length > 1 ? S.bdT.slice() : [0, 60], eq = JSON.stringify(bT) === JSON.stringify(eqPos(bd.length));
+        tg.forEach(x => { x.n.fx = x.n.fx || {}; if (d.bapply) { x.n.fx.bend = bd.slice(); if (eq) delete x.n.fx.bendT; else x.n.fx.bendT = bT.slice(); } else { delete x.n.fx.bend; delete x.n.fx.bendT; } });
         closeBS(); render(); if (d.bapply) { preview(tr, tg[0].n); toast('Bend: ' + bendLabel(bd)); } return;
       }
       if (d.hoff) { S.hOff = +d.hoff; bs.querySelectorAll('[data-hoff]').forEach(x => x.classList.toggle('on', x === b)); return; }
@@ -1759,8 +1930,9 @@
     // ---------- concluir / salvar / rascunho ----------
     function changed() { return S.hist.length > 0 || isDirty(S, IMP); }
     function result() { return writeBack(opts.at, opts.baseJson, IMP, S, opts.settings); }
-    function finish() {
+    function finish(force) {
       if (S.play) stopPlay();
+      if (force !== true && newIssues().length) return issuesSheet();
       let sc = null;
       if (isDirty(S, IMP)) { try { sc = result(); } catch (e) { console.error(e); toast('Não consegui aplicar: ' + (e.message || e)); return; } }
       close(); if (opts.onDone) opts.onDone(sc);
@@ -1770,7 +1942,7 @@
       let sc; try { sc = result(); } catch (e) { console.error(e); toast('Não consegui preparar para salvar: ' + (e.message || e)); return; }
       if (opts.onSave) await opts.onSave(sc);
     }
-    $('doneBtn').onclick = finish;
+    $('doneBtn').onclick = () => finish();
     let draftT = 0; const draftLater = () => { clearTimeout(draftT); draftT = setTimeout(() => { if (opts.onDraft && isDirty(S, IMP)) { try { opts.onDraft(result()); } catch (e) { console.warn('rascunho', e); } } }, 8000); };
     on(document, 'visibilitychange', () => { if (document.hidden && opts.onDraft && isDirty(S, IMP)) { try { opts.onDraft(result()); } catch (e) { /* segue */ } } });
     const _snap = snap; snap = function () { _snap(); draftLater(); };

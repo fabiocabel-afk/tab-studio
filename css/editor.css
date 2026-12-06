@@ -266,4 +266,16 @@
 #edm .ic.nbeat b { font-size: 12px; margin-left: -1px; vertical-align: super; }
 #edm .ic.nbeat + .ic.info { margin-left: 6px; }
 #edm .ibar .chip { flex: 0 1 auto; min-width: 40px; }
+#edm .bgraph.big { touch-action: none; user-select: none; }
+#edm .bgraph.big + .bdesc { height: 66px; box-sizing: border-box; overflow: hidden; display: flex; align-items: center; }
+#edm .bgraph .bpt { cursor: grab; }
+#edm .bctl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px; }
+#edm .bctl.off button { opacity: .35; }
+#edm .bctl button { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 2px; font-size: 12.5px; color: var(--txt); }
+#edm .bctl button[data-bpt="del"] { grid-column: span 4; color: #ff8aa6; }
+#edm .cwarn { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; font-weight: 700; margin-top: 4px; }
+#edm .cwarn button { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; font-size: 11.5px; color: var(--txt); }
+#edm .tl-strip b.bads::after, #edm .tl-strip b.bado::after { content: ''; position: absolute; right: 1px; top: 1px; width: 6px; height: 6px; border-radius: 50%; background: #FF9901; }
+#edm .tl-strip b.bado::after { background: #d1344f; }
+#edm .tl-strip b { position: relative; }
 #edm .ibar .ic:not(.info) { width: 32px; }

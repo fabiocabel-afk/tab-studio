@@ -1,8 +1,53 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.35.3';
+  const APP_VERSION = '2.36.0';
   const at = window.alphaTab;
+  /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
+     - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
+     - o alphaTab, ao preparar a música, "enxuga" bends com trecho parado e perde o tempo; aqui guardamos os pontos */
+  const TSBend = window.TSBend = window.TSBend || (function () {
+    const lerp = (P, o) => { const a = P[0], b = P[P.length - 1]; return b[0] === a[0] ? a[1] : a[1] + (b[1] - a[1]) * (o - a[0]) / (b[0] - a[0]); };
+    const straight = P => P.slice(1, -1).every(([o, v]) => Math.abs(v - lerp(P, o)) <= 0.5);
+    function simplify(P) {
+      if (P.length <= 3 || (P.length === 4 && P[1][1] === P[2][1])) return P.map(x => x.slice());
+      const f = P[0], l = P[P.length - 1], mid = P.slice(1, -1);
+      if (straight(P)) return [f.slice(), l.slice()];
+      let best = mid[0], bd = -1; mid.forEach(q => { const dv = Math.abs(q[1] - lerp(P, q[0])); if (dv > bd) { bd = dv; best = q; } });
+      const same = mid.filter(q => q[1] === best[1]), t1 = Math.min(...same.map(q => q[0])), t2 = Math.max(...same.map(q => q[0]));
+      return t1 === t2 ? [f.slice(), [t1, best[1]], l.slice()] : [f.slice(), [t1, best[1]], [t2, best[1]], l.slice()];
+    }
+    try {
+      const N = at.model.Note, BP = at.model.BendPoint, F = N.prototype.finish;
+      if (!N.prototype.__tsBendKeep) {
+        N.prototype.finish = function () {
+          const h = this.bendPoints, keep = this.bendType === 1 && h && (h.length === 3 || h.length === 4) ? h.map(q => [q.offset, q.value]) : null;
+          const r = F.apply(this, arguments);
+          if (keep && this.bendPoints && this.bendPoints.length < keep.length && !straight(keep)) {
+            this.bendPoints.length = 0; keep.forEach(([o, v]) => this.bendPoints.push(new BP(o, v))); this.bendType = 1;
+          }
+          return r;
+        };
+        N.prototype.__tsBendKeep = 1;
+      }
+      const E = at.exporter.Gp7Exporter.prototype, X = E.export;
+      if (!E.__tsBend) {
+        E.export = function (score) {
+          const undo = [];
+          try {
+            (score && score.tracks || []).forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => bt.notes.forEach(n => {
+              const h = n.bendPoints; if (!h || h.length < 4 || (h.length === 4 && h[1].value === h[2].value)) return;
+              const old = h.slice(); undo.push([h, old]);
+              const s2 = simplify(old.map(q => [q.offset, q.value])); h.length = 0; s2.forEach(([o, v]) => h.push(new BP(o, v)));
+            }))))));
+            return X.apply(this, arguments);
+          } finally { undo.forEach(([h, old]) => { h.length = 0; old.forEach(q => h.push(q)); }); }
+        };
+        E.__tsBend = 1;
+      }
+    } catch (e) { console.warn('bend patch', e); }
+    return { simplify, straight };
+  })();
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
   const Store = window.TabStore;
