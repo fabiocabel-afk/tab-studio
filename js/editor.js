@@ -689,7 +689,10 @@
         if (tr.kind !== 'drum') { const p0 = S.zoom ? 0 : (S.win || 0), nb0 = S.zoom ? tr.bars.length : 3; for (let k = 0; k < nb0; k++) (tr.bars[p0 + k] || []).forEach(bt => bt.notes.forEach(n => { const v = stepOf(tr, pitchOf(tr, n)) - REF[tr.clef]; if (v > hi) hi = v; if (v < lo) lo = v; })); }
         L.scoreTop = y + Math.min(84, Math.max(32, (hi - 8) * HS + 34)); L.scoreBot = L.scoreTop + 8 * HS; y = L.scoreBot + Math.min(70, Math.max(32, -lo * HS + 30));
       }
-      if (showTab) { L.tabTop = y + (showScore ? 24 : S.zoom ? 26 : 30); L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
+      // espaço do bend em cima da tablatura (curvas e setas como na tela de tocar); os textos (vibrato, soar…) sobem junto
+      L.bx = 0;
+      if (showTab) { let mv = 0; const p0 = S.zoom ? 0 : (S.win || 0), nb = S.zoom ? tr.bars.length : 3; for (let k = 0; k < nb; k++) (tr.bars[p0 + k] || []).forEach(bt => bt.notes.forEach(n => { const b = bendOf(n); if (b) b.forEach(v => { if (v > mv) mv = v; }); })); if (mv > 0) L.bx = Math.round(BND.top + mv * BND.h + 11); }
+      if (showTab) { L.tabTop = y + (showScore ? 24 : S.zoom ? 26 : 30) + L.bx; L.sgap = 13; L.tabBot = L.tabTop + (tr.tuning.length - 1) * L.sgap; y = L.tabBot + (showScore ? 18 : 44); }
       // outras trilhas: uma linha fina para cada (até 4), mostrando onde elas têm notas nestes compassos
       const ot = S.tracks.map((t, k) => k).filter(k => k !== S.c.t).slice(0, 4);
       if (ot.length && !S.zoom) { L.ot = ot; L.otTop = y + 4; y = L.otTop + ot.length * 15 + 2; }
@@ -697,10 +700,11 @@
     }
     // posição das batidas dentro de um compasso de largura bw
     function beatXs(bt, bw) {
-      const ws = bt.map(b => (1 / b.d) * dotF(b) * tupF(b) + 0.06), tot = ws.reduce((a, b) => a + b, 0), inner = bw - 30; let acc = 0;
+      const ws = bt.map(b => (1 / b.d) * dotF(b) * tupF(b) + 0.06 + (bendPts(b) ? 0.08 + bendPts(b) * 0.035 : 0)), tot = ws.reduce((a, b) => a + b, 0), inner = bw - 30; let acc = 0;
       return ws.map(w => { const x = 14 + (acc + w / 2) / tot * inner; acc += w; return x; });
     }
-    const barMin = bb => 30 + Math.max(4, bb.length) * 16;   // largura mínima para as notas não encostarem
+    const bendPts = b => b.notes.reduce((m, n) => { const q = bendOf(n); return q ? Math.max(m, q.length) : m; }, 0);   // batida com bend ganha espaço para a curva (mais pontos, mais espaço)
+    const barMin = bb => 30 + Math.max(4, bb.length) * 16 + bb.reduce((a, b) => a + (bendPts(b) ? 10 + bendPts(b) * 8 : 0), 0);   // largura mínima para as notas não encostarem
     // janela contínua: 1, 2 ou 3 compassos, o que couber; anda um compasso por vez acompanhando o cursor
     function frame(tr, avail) {
       const fb = S.play ? S.play.b : S.c.b, room = W - PADL - 6;
@@ -736,20 +740,20 @@
       const nextOn = (b, i, s, tieOk) => { const j = vis.findIndex(v => v.b === b && v.i === i); for (let q = j + 1; q < vis.length; q++) { const n = vis[q].bt.notes.find(o => o.s === s); if (n && !(tieOk && n.fx && n.fx.tie)) return vis[q].x - 7; if (!tieOk && q === j + 1 && !n) return vis[q].x - 7; } return W - 8; };
       for (const g of G.bars) {
         const bi = g.b, bb = tr.bars[bi], x0 = g.x0, bw = g.w, xs = g.xs;
-        const topY = (L.showScore ? L.scoreTop : L.tabTop);
+        const topY = (L.showScore ? L.scoreTop : L.tabTop - L.bx);
         h += `<text x="${x0 + 2}" y="${topY - 22}" font-size="9" fill="#b0399a">${bi + 1}</text>`;
         { const is = barIssue(tr, bi); if (is) { const c = issueCol(is), yb = L.showScore ? (L.showTab ? L.tabBot + 6 : L.scoreBot + 6) : L.tabBot + 36;
           h += `<rect class="barbad" x="${x0 + 2}" y="${yb}" width="${bw - 4}" height="3.2" rx="1.6" fill="${c}"/><text class="barbadtxt" x="${x0 + bw - 3}" y="${topY - 22}" font-size="8.5" font-weight="700" text-anchor="end" fill="${c}">${issueTxt(is)}</text>`; } }
         if (L.showScore) h += `<line x1="${x0 + bw}" y1="${L.scoreTop}" x2="${x0 + bw}" y2="${L.scoreBot}" stroke="${lineC}"/>`;
         if (L.showTab) h += `<line x1="${x0 + bw}" y1="${L.tabTop}" x2="${x0 + bw}" y2="${L.tabBot}" stroke="${lineC}"/>`;
         // tercinas: um colchete com "3" por grupo
-        { let acc = 0, gs = -1, unit = 0; const yT = L.showScore ? L.scoreTop - 13 : L.tabTop - 34;
+        { let acc = 0, gs = -1, unit = 0; const yT = L.showScore ? L.scoreTop - 13 : L.tabTop - L.bx - 34;
           bb.forEach((bt, i) => { if (!bt.tup) { acc = 0; gs = -1; return; } const u = (1 / bt.d) * (bt.dot ? 1.5 : 1); if (gs < 0) { gs = i; unit = u; acc = 0; } acc += u;
             if (acc >= unit * 3 - 1e-6 || i === bb.length - 1 || !bb[i + 1].tup) { const xa = x0 + xs[gs] - 5, xb = x0 + xs[i] + 5; h += `<path class="tupl" d="M${xa} ${yT + 4}V${yT}H${xb}V${yT + 4}" fill="none" stroke="#6b5a86" stroke-width=".9"/><text x="${(xa + xb) / 2}" y="${yT - 1.5}" font-size="8.5" font-style="italic" font-weight="700" text-anchor="middle" fill="#6b5a86" stroke="#f7f4fb" stroke-width="3" paint-order="stroke">3</text>`; gs = -1; acc = 0; } }); }
         const stems = [];
         bb.forEach((bt, i) => {
           const x = x0 + xs[i], cur = bi === S.c.b && i === S.c.i && !S.play, playing = S.play && S.play.b === bi && S.play.i === i;
-          if (bt.wh) h += `<text class="whlab" x="${x}" y="${(L.showTab ? L.tabTop - 34 : L.scoreTop - 24)}" font-size="8" text-anchor="middle" fill="#b0399a">alav. ${whLabel(bt.wh)}</text>`;
+          if (bt.wh) h += `<text class="whlab" x="${x}" y="${(L.showTab ? L.tabTop - L.bx - 34 : L.scoreTop - 24)}" font-size="8" text-anchor="middle" fill="#b0399a">alav. ${whLabel(bt.wh)}</text>`;
           if (!L.showTab && tr.kind === 'keys') { const lb = bt.notes.map(n => bendLabel(bendOf(n))).find(Boolean); if (lb) h += `<text class="fxlab" x="${x}" y="${L.scoreTop - 16}" font-size="8" text-anchor="middle" fill="#6b5a86">${lb}</text>`; }
           const col = (c, op, foc, cl) => {
             if (L.showScore) h += `<rect class="${cl}" x="${x - 9}" y="${L.scoreTop - 26}" width="18" height="${L.scoreBot - L.scoreTop + 52}" rx="5" fill="${c}" opacity="${foc === 'score' || foc === 'all' ? op : op * 0.45}"/>`;
@@ -782,10 +786,11 @@
               const fx = n.fx || {}, y = L.tabTop + n.s * L.sgap, m = pitchOf(tr, n), c = cls(m);
               const txt = fx.dead ? 'x' : fx.harm ? (fx.harm.t === 'N' ? '<' + n.f + '>' : n.f + '<' + (n.f + (fx.harm.t === 'A' || fx.harm.t === 'T' ? (fx.harm.o || 12) : 0)) + '>') : fx.tie ? '(' + n.f + ')' : String(n.f), w = txt.length * 6 + 4;
               h += `<rect x="${x - w / 2}" y="${y - 6}" width="${w}" height="12" fill="#f7f4fb"/><text class="tabnum" x="${x}" y="${y + 4}" font-size="11" font-weight="700" text-anchor="middle" fill="${c === 'out' ? '#b53a3a' : ink}">${esc(txt)}</text>`;
-              const lab = [bendLabel(bendOf(n)), slideOf(n) ? SLD[slideOf(n)][0] : '', fx.hp ? 'H/P' : '', fx.tap ? 'T' : '', fx.harm && fx.harm.t !== 'N' ? HABBR[fx.harm.t] : ''].filter(Boolean).join(' ');
-              if (lab) h += `<text class="fxlab" x="${x}" y="${L.tabTop - 8}" font-size="8" text-anchor="middle" fill="#6b5a86">${lab}</text>`;
-              if (fx.ring) { const xe = nextOn(bi, i, n.s, true); h += `<text x="${x - 6}" y="${L.tabTop - 24}" font-size="7" fill="#6b5a86">soar</text><line class="ringline" x1="${x + 11}" x2="${xe}" y1="${L.tabTop - 26}" y2="${L.tabTop - 26}" stroke="#6b5a86" stroke-dasharray="3 2"/>`; }
-              if (fx.vib) { const xe = fx.ring ? nextOn(bi, i, n.s, true) : Math.max(x + 14, nextOn(bi, i, n.s, false)), a = fx.vib > 1 ? 3.2 : 1.8, pd = fx.vib > 1 ? 4 : 3; let d = `M${x - 4} ${L.tabTop - 17}`; for (let xx = x - 4, up = 1; xx < xe; xx += pd, up = -up) d += `q${pd / 2} ${-a * up} ${pd} 0`; h += `<path class="vibline" d="${d}" fill="none" stroke="#6b5a86" stroke-width="${fx.vib > 1 ? 1.6 : 1.1}"/>`; }
+              if (bendOf(n)) h += bendSvg(bendOf(n), bendPosOf(bendOf(n), fx.bendT), x, y, w, i < xs.length - 1 ? x0 + xs[i + 1] - 9 : x0 + bw - 5, L.tabTop);
+              const lab = [slideOf(n) ? SLD[slideOf(n)][0] : '', fx.hp ? 'H/P' : '', fx.tap ? 'T' : '', fx.harm && fx.harm.t !== 'N' ? HABBR[fx.harm.t] : ''].filter(Boolean).join(' ');
+              if (lab) h += `<text class="fxlab" x="${x}" y="${L.tabTop - L.bx - 8}" font-size="8" text-anchor="middle" fill="#6b5a86">${lab}</text>`;
+              if (fx.ring) { const xe = nextOn(bi, i, n.s, true); h += `<text x="${x - 6}" y="${L.tabTop - L.bx - 24}" font-size="7" fill="#6b5a86">soar</text><line class="ringline" x1="${x + 11}" x2="${xe}" y1="${L.tabTop - L.bx - 26}" y2="${L.tabTop - L.bx - 26}" stroke="#6b5a86" stroke-dasharray="3 2"/>`; }
+              if (fx.vib) { const xe = fx.ring ? nextOn(bi, i, n.s, true) : Math.max(x + 14, nextOn(bi, i, n.s, false)), a = fx.vib > 1 ? 3.2 : 1.8, pd = fx.vib > 1 ? 4 : 3; let d = `M${x - 4} ${L.tabTop - L.bx - 17}`; for (let xx = x - 4, up = 1; xx < xe; xx += pd, up = -up) d += `q${pd / 2} ${-a * up} ${pd} 0`; h += `<path class="vibline" d="${d}" fill="none" stroke="#6b5a86" stroke-width="${fx.vib > 1 ? 1.6 : 1.1}"/>`; }
             }
             if (!bt.notes.length) h += `<text x="${x}" y="${(L.tabTop + L.tabBot) / 2 + 3}" font-size="9" text-anchor="middle" fill="#9a8fb0">𝄽</text>`;
             else if (!L.showScore && bt.d >= 2) stems.push({ i, x, d: bt.d, tab: true });   // só tablatura: o ritmo vai embaixo
@@ -803,7 +808,7 @@
         h += '</g>';
       });
       if (L.showTab) {   // palm mute: um "PM" por grupo, com linha tracejada
-        let g0 = null; const pmY = L.tabTop - 26, flush = (xe) => { if (g0 == null) return; h += `<text class="pmlab" x="${g0 - 6}" y="${pmY + 3}" font-size="7.5" font-weight="700" fill="#6b5a86">PM</text>` + (xe - g0 > 16 ? `<line x1="${g0 + 8}" x2="${xe}" y1="${pmY}" y2="${pmY}" stroke="#6b5a86" stroke-dasharray="2 2"/>` : ''); g0 = null; };
+        let g0 = null; const pmY = L.tabTop - L.bx - 26, flush = (xe) => { if (g0 == null) return; h += `<text class="pmlab" x="${g0 - 6}" y="${pmY + 3}" font-size="7.5" font-weight="700" fill="#6b5a86">PM</text>` + (xe - g0 > 16 ? `<line x1="${g0 + 8}" x2="${xe}" y1="${pmY}" y2="${pmY}" stroke="#6b5a86" stroke-dasharray="2 2"/>` : ''); g0 = null; };
         vis.forEach((v, q) => { const pm = v.bt.notes.some(n => n.fx && n.fx.pm); if (pm && g0 == null) g0 = v.x; if (!pm) flush(vis[q - 1] ? vis[q - 1].x + 4 : v.x); });
         flush(vis.length ? vis[vis.length - 1].x + 4 : 0);
       }
@@ -967,12 +972,12 @@
     function pinchTo(r, mx, my) {
       const box = $('sheet'), off = mx - box.getBoundingClientRect().left;
       if (!S.zoom) { if (r > 1.25) { zoomAt(mx, my); const [a, b] = [...PT.values()]; pinch.d0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; pinch.zk0 = S.zk; } return; }
-      const zk = Math.max(0.3, Math.min(2.5, pinch.zk0 * r)); if (Math.abs(zk - S.zk) < 0.01) return;
+      pinch.r = r; const zk = Math.max(0.3, Math.min(2.5, pinch.zk0 * r)); if (Math.abs(zk - S.zk) < 0.01) return;
       S.zoom.anchor = { u: (box.scrollLeft + off) / S.zoom.sc, off }; S.zk = zk; render();
     }
     function endPinch() {
       if (!pinch) return; const p = pinch; pinch = null;
-      if (S.zoom && S.zoom.sc < (S.normSc || 1.1) * 1.08) { S.zk = p.zk0 > 0.6 ? p.zk0 : 1; zoomOut(); }
+      if (S.zoom && (p.r < 0.55 || S.zoom.sc < (S.normSc || 1.1) * 1.08)) { S.zk = p.zk0 > 0.6 ? p.zk0 : 1; zoomOut(); }
       try { localStorage.setItem(ZK_KEY, String(S.zk)); } catch (e) { /* ok */ }
     }
     $('sheet').addEventListener('scroll', zScrolled);
@@ -1514,7 +1519,7 @@
       for (let k = 1; k < d.length; k++) { const x = d[k] - d[k - 1]; p.push(x > 0 ? 'sobe até ' + tons(d[k]) : x < 0 ? (d[k] ? 'desce até ' + tons(d[k]) : 'volta ao normal') : 'segura'); }
       return p.join(' → ');
     }
-    function openBend() { if (!pitched()) return nope('A bateria não tem bend'); S.bdMode = 'bend'; const tg = T().kind === 'keys' ? beatTargets().flatMap(bt => bt.notes.map(n => ({ n, bt }))) : targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const n0 = (tg.find(x => bendOf(x.n)) || tg[0]).n; S.bd = (bendOf(n0) || [0, 4]).slice(); S.bdT = bendPosOf(S.bd, n0.fx && n0.fx.bendT); S.bdSel = null; S.bdBeat = (tg.find(x => bendOf(x.n)) || tg[0]).bt; bendSheet(); }
+    function openBend() { if (!pitched()) return nope('A bateria não tem bend'); S.bdMode = 'bend'; S.bdEye = false; const tg = T().kind === 'keys' ? beatTargets().flatMap(bt => bt.notes.map(n => ({ n, bt }))) : targets(); if (!tg.length) return nope('Ponha o cursor numa nota ou selecione um trecho'); const n0 = (tg.find(x => bendOf(x.n)) || tg[0]).n; S.bd = (bendOf(n0) || [0, 4]).slice(); S.bdT = bendPosOf(S.bd, n0.fx && n0.fx.bendT); S.bdSel = null; S.bdBeat = (tg.find(x => bendOf(x.n)) || tg[0]).bt; bendSheet(); }
     const WPRE = [['Mergulho 1 tom', [0, -4]], ['Mergulho 2 tons', [0, -8]], ['Mergulho e volta', [0, -8, 0]], ['Cai e sobe (gargarejo)', [0, -4, 0, -4, 0]], ['Começa baixo e sobe', [-8, 0]], ['Puxa para cima ½', [0, 2]]];
     function whLabel(b) { const sg = v => (v < 0 ? '−' : '') + QT(Math.abs(v)); const p = []; if (b[0]) p.push('de ' + sg(b[0])); for (let k = 1; k < b.length; k++) { const d = b[k] - b[k - 1]; if (d) p.push((d > 0 ? '↑' : '↓') + sg(b[k])); } return p.join(' '); }
     // batidas que recebem a alavanca: as selecionadas, senão a do cursor
@@ -1580,13 +1585,47 @@
     // cabe numa nota do Guitar Pro? (começo, um trecho parado no meio e fim)
     const gpFits = d => d.length <= 3 || (d.length === 4 && d[1] === d[2]);
     function gpNote() { return gpFits(S.bd) ? '<span class="ok">✓ Cabe do jeito que está no Guitar Pro (.gp)</span>' : '<span class="warn">⚠ No Guitar Pro (.gp) esta curva é adaptada ao exportar (o app mostra a lista). Aqui e no .tbs ela fica completa.</span>'; }
+    /* desenho do bend na tablatura, no mesmo estilo da tela de tocar:
+       curva que sai da casa e sobe até a seta, com "full" (1 tom), "½", "1½"…; soltar = curva que desce com a seta para baixo;
+       pré-bend = seta reta para cima; trecho parado = linha reta. A altura acompanha o tamanho do bend. */
+    const BND = { top: 6, h: 3 };
+    const bendTxt = v => { if (v === 4) return 'full'; const t = Math.floor(v / 4), q = v % 4; return ((t ? String(t) : '') + ['', '¼', '½', '¾'][q]) || '0'; };
+    function bendSvg(b, T, x, yN, w, xN, top) {
+      const ink = '#1d1729', yv = v => top - BND.top - v * BND.h, x0 = x + w / 2 + 1, span = Math.max(16, xN - x0), px = t => x0 + t / 60 * span, yZ = yN - 7;
+      const arrow = (ax, ay, up) => `<path d="M${ax - 3} ${ay + (up ? 5 : -5)}L${ax} ${ay}L${ax + 3} ${ay + (up ? 5 : -5)}Z" fill="${ink}"/>`;
+      const lab = (lx, ly, v) => `<text class="bendlab" x="${lx}" y="${ly}" font-size="8.5" text-anchor="middle" fill="${ink}">${bendTxt(v)}</text>`;
+      let s = '', ax, ay;
+      if (b[0] > 0) { s += `<line x1="${x}" y1="${yZ}" x2="${x}" y2="${yv(b[0]) + 4}" stroke="${ink}" stroke-width="1.1"/>` + arrow(x, yv(b[0]), true) + lab(x, yv(b[0]) - 3, b[0]); ax = x; ay = yv(b[0]); }
+      else { ax = Math.max(x0, px(T[0] || 0)); ay = yN; }
+      for (let k = 1; k < b.length; k++) {
+        const bx = Math.max(ax + 3, px(T[k])), v = b[k], pv = b[k - 1];
+        if (v === pv) { if (v > 0) s += `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${ay}" stroke="${ink}" stroke-width="1.1"/>`; ax = bx; continue; }
+        const up = v > pv, by = v > 0 ? yv(v) : yZ;
+        s += `<path d="M${ax} ${ay}C${bx} ${ay} ${bx} ${ay} ${bx} ${by + (up ? 5 : -5)}" fill="none" stroke="${ink}" stroke-width="1.1"/>` + arrow(bx, by, up);
+        if (v > 0) s += up ? lab(bx, by - 3, v) : lab(bx + 8, by - 2, v);
+        ax = bx; ay = by;
+      }
+      return `<g class="bendsvg">${s}</g>`;
+    }
+    // prévia (olho): como o bend vai ficar desenhado na tablatura
+    function bendPreview() {
+      const tr = T(), tg = targets(), n = tg[0] && tg[0].n; if (!n || !tr.tuning) return '';
+      const N = tr.tuning.length, sg = 13, top = 141 - 14 - (N - 1) * sg, x = 34, txt = String(n.f), w = txt.length * 6 + 4, yN = top + n.s * sg;
+      let g = `<g transform="scale(1.6)"><text x="106" y="11" font-size="7.5" text-anchor="middle" fill="#8e82a3">prévia na tablatura</text>`;
+      for (let k = 0; k < N; k++) g += `<line x1="8" x2="204" y1="${top + k * sg}" y2="${top + k * sg}" stroke="#8e82a3" stroke-width=".8"/>`;
+      g += `<line x1="8" x2="8" y1="${top}" y2="${top + (N - 1) * sg}" stroke="#8e82a3"/><line x1="204" x2="204" y1="${top}" y2="${top + (N - 1) * sg}" stroke="#8e82a3"/>`;
+      g += `<rect x="${x - w / 2}" y="${yN - 6}" width="${w}" height="12" fill="#fff"/><text x="${x}" y="${yN + 4}" font-size="11" font-weight="700" text-anchor="middle" fill="#1d1729">${esc(txt)}</text>`;
+      const d = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]], P = S.bd.length > 1 ? S.bdT : [0, 60];
+      g += bendSvg(d, P, x, yN, w, 196, top) + '</g>';
+      return g;
+    }
     function bendSheet() {
       if (S.bdMode === 'wh') return bendSheetWh();
       const keys = T().kind === 'keys', n = keys ? beatTargets().length : targets().length;
       if (!S.bdT || S.bdT.length !== S.bd.length) S.bdT = eqPos(S.bd.length);
-      openBS(`<h3>${keys ? 'Pitch bend (roda)' : 'Bend'}${n > 1 ? ' em ' + n + (keys ? ' batidas' : ' notas') : ''}</h3>
+      openBS(`<h3>${keys ? 'Pitch bend (roda)' : 'Bend'}${n > 1 ? ' em ' + n + (keys ? ' batidas' : ' notas') : ''}${keys ? '' : `<button class="beye${S.bdEye ? ' on' : ''}" data-beye="1" aria-label="Prévia na tablatura" title="Ver como fica na tablatura"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg></button>`}</h3>
         <div class="presets">${BPRE.map(([l], i) => `<button data-bp="${i}">${l}</button>`).join('')}</div>
-        <svg class="bgraph big" id="bgraph" viewBox="0 0 ${BG.W} ${BG.H}">${bendGraph()}</svg>
+        <div class="bgwrap"><svg class="bgraph big${S.bdEye && !keys ? ' eyeoff' : ''}" id="bgraph" viewBox="0 0 ${BG.W} ${BG.H}">${bendGraph()}</svg><svg class="bprev" id="bprev" viewBox="0 0 ${BG.W} ${BG.H}" ${S.bdEye && !keys ? '' : 'hidden'}>${S.bdEye && !keys ? bendPreview() : ''}</svg></div>
         <div class="bdesc" id="bdesc">${bendPtInfo()}</div>
         <div class="bgp" id="bgpnote">${gpNote()}</div>
         <div class="bctl ${S.bdSel == null ? 'off' : ''}">${[['up', '▲ ¼ tom'], ['down', '▼ ¼ tom'], ['left', '◀ ¼ tempo'], ['right', '¼ tempo ▶'], ['del', 'Apagar ponto']].map(([k, l]) => `<button data-bpt="${k}" ${S.bdSel == null ? 'disabled' : ''}>${l}</button>`).join('')}</div>
@@ -1594,7 +1633,7 @@
         <p class="hint">${keys ? 'No teclado o bend é a <b>roda de pitch</b>: ela entorta <b>todas as notas da batida</b> juntas (para cima ou para baixo, até 1 tom).' : '½ = meio tom (uma casa) · 1 = um tom (duas casas). Para começar já esticada (pré-bend), suba o 1º ponto. Embaixo, cada linha forte é um tempo e os risquinhos são ¼, ½ e ¾ de tempo: o ponto encaixa neles. Pode pôr quantos pontos quiser, cada um na sua altura.'} Ao soltar um ponto, o som toca para você conferir de ouvido.</p>`);
       wireBendGraph();
     }
-    function redrawBend() { const g = $('bgraph'); if (g) g.innerHTML = bendGraph(); const i = $('bdesc'); if (i) i.innerHTML = bendPtInfo(); const gn = $('bgpnote'); if (gn) gn.innerHTML = gpNote(); const c = ROOT.querySelector('.bctl'); if (c) { c.classList.toggle('off', S.bdSel == null); c.querySelectorAll('button').forEach(b => { b.disabled = S.bdSel == null; }); } }
+    function redrawBend() { const g = $('bgraph'); if (g) g.innerHTML = bendGraph(); const pv = $('bprev'); if (pv && S.bdEye) pv.innerHTML = bendPreview(); const i = $('bdesc'); if (i) i.innerHTML = bendPtInfo(); const gn = $('bgpnote'); if (gn) gn.innerHTML = gpNote(); const c = ROOT.querySelector('.bctl'); if (c) { c.classList.toggle('off', S.bdSel == null); c.querySelectorAll('button').forEach(b => { b.disabled = S.bdSel == null; }); } }
     function bendPlay() {
       const tr = T(), keys = tr.kind === 'keys', bd = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]], bT = S.bd.length > 1 ? S.bdT : [0, 60];
       if (keys) { const bt = beatTargets().find(b => b.notes.length); if (!bt) return; atHear(tr, [{ d: bt.d, dot: bt.dot, notes: bt.notes.map(n => Object.assign(JSON.parse(JSON.stringify(n)), { fx: Object.assign({}, n.fx, { bend: bd.slice(), bendT: bT.slice(), tie: 0 }) })) }]); return; }
@@ -1921,7 +1960,7 @@
     });
 
     bs.addEventListener('click', e => {
-      const b = e.target.closest('[data-bp],[data-bv],[data-bh],[data-bu],[data-br],[data-bplay],[data-bnone],[data-bapply],[data-ht],[data-hoff],[data-trm],[data-tr],[data-trs]'); if (!b) return;
+      const b = e.target.closest('[data-beye],[data-bp],[data-bv],[data-bh],[data-bu],[data-br],[data-bplay],[data-bnone],[data-bapply],[data-ht],[data-hoff],[data-trm],[data-tr],[data-trs]'); if (!b) return;
       const d = b.dataset, tr = T();
       if (d.bp != null) { const PR = (S.bdMode === 'wh' ? WPRE : BPRE)[+d.bp]; S.bd = PR[1].slice(); S.bdT = PR[2] ? PR[2].slice() : eqPos(S.bd.length); S.bdSel = null; if (S.bdMode !== 'wh') { bendSheet(); return bendPlay(); } return bendSheet(); }
       if (d.bv != null) { if (S.bd.length >= 8) return toast('Máximo de 8 pontos'); S.bd.push(+d.bv); return bendSheet(); }
@@ -1936,6 +1975,7 @@
         beatTargets().forEach(bt => { if (d.bapply) bt.wh = bd.slice(); else delete bt.wh; });
         closeBS(); render(); toast(d.bapply ? 'Alavanca: ' + whLabel(bd) : 'Alavanca retirada'); return;
       }
+      if (d.beye) { S.bdEye = !S.bdEye; b.classList.toggle('on', S.bdEye); const pv = $('bprev'), g = $('bgraph'); if (pv) { pv.toggleAttribute('hidden', !S.bdEye); pv.innerHTML = S.bdEye ? bendPreview() : ''; } if (g) g.classList.toggle('eyeoff', S.bdEye); return; }
       if (d.bplay && S.bdMode === 'bend') return bendPlay();
       if (d.bplay) { const tg = targets(); if (!tg.length || !S.bd.length) return; const bd = S.bd.length > 1 ? S.bd : [S.bd[0], S.bd[0]];
         if (atHear(tr, [{ d: 2, notes: [Object.assign(JSON.parse(JSON.stringify(tg[0].n)), { fx: Object.assign({}, tg[0].n.fx, { bend: bd.slice(), tie: 0 }) })] }])) return; voice(Object.assign(mk(tr, tg[0].n, 0, 1.4), { curve: bd.map((v, k) => [k / (bd.length - 1) * 1.4, v / 2]) }), actx().currentTime); return; }

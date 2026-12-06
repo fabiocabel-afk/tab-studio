@@ -300,4 +300,10 @@
 #edm .zlab .zdots { display: inline-flex; gap: 3px; margin-left: 4px; }
 #edm .zlab .zdots u { width: 5px; height: 5px; border-radius: 50%; background: #ffffff55; text-decoration: none; display: inline-block; }
 #edm .zlab .zdots u.on { background: #FF9901; }
+#edm .bgwrap { position: relative; }
+#edm .bprev { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; border-radius: 12px; }
+#edm .bprev[hidden] { display: none; }
+#edm .bgraph.eyeoff { visibility: hidden; }
+#edm .bs h3 .beye { margin-left: auto; background: none; border: 1.5px solid var(--line, #3a2f4d); color: inherit; border-radius: 10px; width: 38px; height: 32px; display: inline-flex; align-items: center; justify-content: center; margin-top: -4px; }
+#edm .bs h3 .beye.on { background: #642A90; border-color: #642A90; color: #fff; }
 #edm .zout { pointer-events: auto; background: #642A90; color: #fff; border: 0; border-radius: 14px; padding: 7px 12px; font-weight: 700; font-size: 12.5px; box-shadow: 0 2px 8px #0005; }
