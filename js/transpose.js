@@ -3,7 +3,9 @@
  *   capo   — capotraste (a tablatura fica igual; só sobe, até a casa CAPO_MAX)
  *   tuning — afinação das cordas (a tablatura fica igual; até TUNE_UP acima e TUNE_DOWN abaixo)
  *   shape  — mesmo instrumento e afinação, casas recalculadas (nota que não cabe muda de corda)
- *   auto   — subir: capotraste; descer: afinação; fora do limite: desenho
+ *   auto   — subir: primeiro afina as cordas até a afinação padrão (E A D G B E, ou a do baixo/7 cordas);
+ *            o que faltar vai no capotraste. Descer: afinação. Fora do limite: desenho
+ *   (afinações diferentes acompanham: todas as cordas sobem juntas, até a primeira delas chegar no padrão)
  * Teclado e outros: as notas são transpostas. Bateria: não muda.
  * Limites pensados para não arrebentar corda nem deixar a corda frouxa demais. */
 (function (root) {
@@ -14,6 +16,16 @@
   function makeTranspose(at) {
     const isPerc = t => t.staves.some(s => s.isPercussion) || t.playbackInfo.primaryChannel === 9;
     const isStr = t => !isPerc(t) && t.staves.some(s => s.tuning && s.tuning.length > 0);
+    // afinação padrão (da corda mais aguda para a mais grave) para guitarra/violão e baixo
+    const STD_G = [64, 59, 55, 50, 45, 40, 35, 30, 25], STD_B4 = [43, 38, 33, 28, 23], STD_B6 = [48, 43, 38, 33, 28, 23];
+    function isBass(t, tun) { const p = t.playbackInfo ? t.playbackInfo.program : -1; return (p >= 32 && p <= 39) || (tun.length <= 6 && Math.max(...tun) <= 52 && Math.min(...tun) <= 33); }
+    function stdFor(t, tun) { const N = tun.length; if (isBass(t, tun)) return N <= 5 ? STD_B4.slice(0, N) : N === 6 ? STD_B6 : null; return N >= 6 && N <= 9 ? STD_G.slice(0, N) : null; }
+    /** quantos meios tons as cordas ainda podem subir até a afinação padrão (todas juntas, sem passar nenhuma) */
+    function headroom(t) {
+      let h = Infinity;
+      for (const st of t.staves) { if (!st.tuning || !st.tuning.length) continue; const std = stdFor(t, st.tuning); if (!std) return 0; st.tuning.forEach((m, k) => { h = Math.min(h, std[k] - m); }); }
+      return h === Infinity ? 0 : Math.max(0, h);
+    }
 
     function tomText(n) {
       if (!n) return 'tom original';
@@ -61,16 +73,19 @@
     function trackOptions(track, n) {
       const tab = track.staves.filter(s => s.tuning && s.tuning.length);
       const capo = Math.max(...tab.map(s => s.capo || 0));
-      const o = {};
+      const o = {}, hr = headroom(track);
       o.capo = n === 0 ? { ok: true } : (capo + n < 0 ? { ok: false, why: 'capotraste não desce o tom' } : capo + n > CAPO_MAX ? { ok: false, why: 'capotraste passaria da casa ' + CAPO_MAX } : { ok: true, capo: capo + n });
-      o.tuning = n === 0 ? { ok: true } : (n > TUNE_UP ? { ok: false, why: 'afinar mais de meio tom acima pode arrebentar as cordas' } : n < -TUNE_DOWN ? { ok: false, why: 'mais de 2 tons e meio abaixo deixa as cordas frouxas demais' } : { ok: true });
+      o.tuning = n === 0 ? { ok: true } : (n > Math.max(TUNE_UP, hr) ? { ok: false, why: hr ? 'acima da afinação padrão as cordas podem arrebentar' : 'afinar mais de meio tom acima pode arrebentar as cordas' } : n < -TUNE_DOWN ? { ok: false, why: 'mais de 2 tons e meio abaixo deixa as cordas frouxas demais' } : { ok: true });
       if (n === 0) o.shape = { ok: true };
       else {
         o.shape = { ok: true };
         for (const st of tab) { const r = shapeStaff(st, n, true); if (!r.ok) { o.shape = { ok: false, why: 'há notas que não cabem no braço (compasso ' + (r.bar + 1) + ')' }; break; } }
       }
-      const pick = n > 0 ? ['capo', 'shape', 'tuning'] : ['tuning', 'capo', 'shape'];
-      const a = n === 0 ? 'none' : pick.find(m => o[m].ok);
+      // afinação + capotraste: sobe as cordas até o padrão e põe o resto no capotraste
+      if (n > 0 && hr > 0 && n > hr) o.mix = capo + n - hr <= CAPO_MAX ? { ok: true, tune: hr, capo: capo + n - hr } : { ok: false, why: 'capotraste passaria da casa ' + CAPO_MAX };
+      // subindo: primeiro a afinação até o padrão; depois afinação + capotraste; depois capotraste, desenho
+      const pick = n > 0 ? (n <= hr ? ['tuning', 'capo', 'shape'] : ['mix', 'capo', 'shape', 'tuning']) : capo > 0 ? ['capo', 'tuning', 'shape'] : ['tuning', 'capo', 'shape'];   // descendo com capotraste: tira o capotraste antes
+      const a = n === 0 ? 'none' : pick.find(m => o[m] && o[m].ok);
       o.auto = a ? { ok: true, uses: a } : { ok: false, why: 'nenhum jeito de tocar esse tom' };
       return o;
     }
@@ -94,6 +109,7 @@
         const r = { i: x.i, kind: 'str', name: x.t.name, use, ok: mode === 'auto' ? o.auto.ok : o[mode].ok };
         if (use === 'capo') r.capo = o.capo.capo;
         if (use === 'tuning') r.tuning = tab.tuning.map(m => m + n);
+        if (use === 'mix') { r.tune = o.mix.tune; r.capo = o.mix.capo; r.tuning = tab.tuning.map(m => m + o.mix.tune); }
         return r;
       });
       return { n, mode, modes, plan, hasStr: strs.length > 0 };
@@ -110,6 +126,7 @@
         for (const st of t.staves) {
           if (p.kind === 'str' && st.tuning && st.tuning.length) {
             if (p.use === 'capo') st.capo = (st.capo || 0) + n;
+            else if (p.use === 'mix') { st.stringTuning.tunings = st.tuning.map(m => m + p.tune); st.stringTuning.name = ''; st.capo = p.capo; }
             else if (p.use === 'tuning') { st.stringTuning.tunings = st.tuning.map(m => m + n); st.stringTuning.name = ''; }
             else if (p.use === 'shape') shapeStaff(st, n, false);
           } else {
@@ -151,6 +168,7 @@
         else if (!p.ok) out.push({ i: p.i, name: nm, text: 'não dá para tocar nesse tom', bad: true });
         else if (p.use === 'capo') out.push({ i: p.i, name: nm, text: p.capo ? 'capotraste na casa ' + p.capo : 'sem capotraste' });
         else if (p.use === 'tuning') out.push({ i: p.i, name: nm, text: 'afinar ' + tomText(a.n) + ': ' + tuningNames(p.tuning) });
+        else if (p.use === 'mix') out.push({ i: p.i, name: nm, text: 'afinar ' + tomText(p.tune).replace(' acima', '') + ' acima até o padrão (' + tuningNames(p.tuning) + ') + capotraste na casa ' + p.capo });
         else if (p.use === 'shape') out.push({ i: p.i, name: nm, text: 'mesma afinação, casas redesenhadas' });
       }
       return out;
@@ -163,7 +181,7 @@
       const t = a / 2;
       return sign + String(t).replace('.', ',') + (t >= 2 ? ' tons' : ' tom');
     }
-    return { analyze, apply, describe, tomText, tomShort, tuningNames, shiftKey, LIMITS: { CAPO_MAX, TUNE_UP, TUNE_DOWN, MAX_FRET, RANGE } };
+    return { analyze, apply, describe, headroom, tomText, tomShort, tuningNames, shiftKey, LIMITS: { CAPO_MAX, TUNE_UP, TUNE_DOWN, MAX_FRET, RANGE } };
   }
   root.makeTranspose = makeTranspose;
   if (typeof module !== 'undefined' && module.exports) module.exports = makeTranspose;
