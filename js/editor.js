@@ -1155,7 +1155,7 @@
         const bt = beat() || {};
         const D = [[1, '𝅝', 'Semibreve'], [2, '𝅗𝅥', 'Mínima'], [4, '♩', 'Semínima'], [8, '♪', 'Colcheia'], [16, '𝅘𝅥𝅯', 'Semicolch.'], [32, '𝅘𝅥𝅰', 'Fusa']];
         k.innerHTML = '<div class="kinfo">Duração da batida do cursor · notas novas em pausa entram como <b>' + ({ 1: 'semibreve', 2: 'mínima', 4: 'semínima', 8: 'colcheia', 16: 'semicolcheia', 32: 'fusa', 64: 'semifusa' }[S.dur || 4] || '') + '</b></div><div class="grid2">' + D.map(([d, g, n]) => `<button data-dur="${d}" class="${bt.d === d ? 'on' : ''}"><span class="g">${g}</span>${n}</button>`).join('') +
-          `<button data-act="dot" class="${bt.dot ? 'on' : ''}"><span class="g">•</span>Ponto</button><button data-act="tup" class="${bt.tup ? 'on' : ''}"><span class="g">³</span>Tercina</button><button data-act="rest"><span class="g">𝄽</span>Pausa</button><button data-act="addbeat"><span class="g">＋</span>Nova batida</button></div>` +
+          `<button data-act="dot" class="${bt.dot ? 'on' : ''}"><span class="g">•</span>Ponto</button><button data-act="tup" class="${bt.tup ? 'on' : ''}"><span class="g">³</span>Tercina</button><button data-act="rest"><span class="g">𝄽</span>Pausa</button><button data-act="addbeat"><span class="g">＋</span>Nova batida</button><button data-act="delbeat" class="delb"><span class="g">－</span>Apagar batida</button></div>` +
           `<div class="kinfo" style="margin-top:9px">Mover na partitura anda: <span class="seg"><button data-step="scale" class="${S.step === 'scale' ? 'on' : ''}">pela escala</button><button data-step="semi" class="${S.step === 'semi' ? 'on' : ''}">meio em meio tom</button></span></div>`;
       } else {
         if (!pitched()) { k.innerHTML = '<div class="warn">A bateria não tem esses efeitos.</div>'; return; }
@@ -1205,8 +1205,20 @@
       else if (a === 'dot') { if (selList().length) { const on = !selList().every(([b, i]) => T().bars[b][i].dot); return rhythmSel(bt => { bt.dot = on; if (!on) delete bt.dd; }, on ? 'ponto' : 'sem ponto'); } snap(); beat().dot = !beat().dot; fitBar(T(), S.c.b); render(); }
       else if (a === 'tup') { if (selList().length) { const on = !selList().every(([b, i]) => T().bars[b][i].tup || T().bars[b][i].tn); return rhythmSel(bt => { delete bt.tn; delete bt.td; if (on) bt.tup = 3; else delete bt.tup; }, on ? 'tercina' : 'sem tercina'); } snap(); const bt = beat(); if (bt.tup || bt.tn) { delete bt.tup; delete bt.tn; delete bt.td; } else { bt.tup = 3; bar().splice(S.c.i + 1, 0, B(bt.d, [], { tup: 3, dot: bt.dot }), B(bt.d, [], { tup: 3, dot: bt.dot })); } fitBar(T(), S.c.b, bt.tup ? S.c.i + 2 : S.c.i); render(); toast(bt.tup ? 'Tercina: 3 notas no tempo de 2' : 'Sem tercina'); }
       else if (a === 'addbeat') { snap(); bar().splice(S.c.i + 1, 0, B(beat().d)); S.c.i++; fitBar(T(), S.c.b); render(); }
+      else if (a === 'delbeat') delBeats();
       else if (a === 'chord') putChord();
     });
+    // apaga a batida do cursor (ou as selecionadas): as seguintes andam para a esquerda e o fim do compasso vira pausa
+    function delBeats() {
+      const tr = T(), L = selList(), list = L.length ? L : (beat() ? [[S.c.b, S.c.i]] : []); if (!list.length) return;
+      snap(); const by = {}; let n = 0;
+      list.forEach(([b, i]) => { (by[b] = by[b] || []).push(i); });
+      Object.keys(by).forEach(k => { const b = +k, bb = tr.bars[b]; by[b].sort((x, y) => y - x).forEach(i => { if (bb[i]) { bb.splice(i, 1); n++; } });
+        if (!bb.some(x => x.notes.length)) bb.splice(0, bb.length, ...restsFor(capOf(b))); else fitBar(tr, b, bb.length - 1); });
+      if (L.length) { S.sel = null; S.c.b = Math.min(...list.map(x => x[0])); S.c.i = Math.min(...list.filter(x => x[0] === S.c.b).map(x => x[1])); }
+      S.c.i = Math.max(0, Math.min(S.c.i, tr.bars[S.c.b].length - 1));
+      syncCursorFromBeat(); render(); toast(n > 1 ? n + ' batidas apagadas' : 'Batida apagada');
+    }
 
     /* ---------- seleção ---------- */
     const sk = (b, i) => b + ':' + i;
@@ -1876,6 +1888,7 @@
       if (d.act === 'dot') return T_('•', 'Ponto', 'A nota dura metade a mais (ex.: semínima pontuada = 1 tempo e meio).');
       if (d.act === 'rest') return T_('𝄽', 'Pausa', 'Esvazia a batida: silêncio com a mesma duração.');
       if (d.act === 'addbeat') return T_('＋', 'Nova batida', 'Cria uma batida logo depois do cursor, com a mesma duração.');
+      if (d.act === 'delbeat') return T_('－', 'Apagar batida', 'Tira a batida do cursor (ou as selecionadas) do compasso. As batidas seguintes andam para a esquerda e o fim do compasso é completado com pausa.');
       return null;
     }
     tipFor.base = k => ({ frets: { icon: '#', title: 'Casas', text: 'Aparece em guitarra e baixo.' }, piano: { icon: '𝄚', title: 'Piano', text: 'Aparece nos instrumentos com notas.' }, drums: { icon: '◎', title: 'Bateria', text: 'Aparece na trilha de bateria.' }, chords: { icon: '♬', title: 'Acordes', text: 'Aparece nos instrumentos com notas.' }, rhythm: { icon: '♩', title: 'Ritmo', text: '' }, fx: { icon: '〰', title: 'Efeitos', text: 'Aparece nos instrumentos com notas.' } }[k]);
