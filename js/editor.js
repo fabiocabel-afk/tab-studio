@@ -286,7 +286,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small><small class=\"lpb\" id=\"loopBadge\" hidden>🔁</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -545,7 +545,7 @@
   })();
 
     const AT = ENG; AT.key = ''; AT.cache = null; AT.midiKey = ''; AT.posFn = null;
-    AT.onFinish = () => { if (S.play && S.play.at) stopPlay(false); };
+    AT.onFinish = () => { if (S.play && S.play.at && !(AT.synth && AT.synth.isLooping && loopRange())) stopPlay(false); };   // em loop, o fim do trecho não para (o som volta sozinho)
     function atLoad() { return engLoad(opts.sfUrl || 'soundfont/sonivox.sf3', opts.mkPlayer).then(() => atWarm()); }
     /* deixa o sintetizador com uma música (vazia) carregada: sem isso a primeira prévia de nota sai muda.
        A promessa só termina depois de carregada, para o ▶ não confundir com o carregamento dele. */
@@ -584,7 +584,7 @@
     function playAT() {
       const sy = AT.synth, key = atKey();
       if (AT.key !== key) { AT.cache = ATS.build(S.tracks, S.song.tempo || 120); AT.key = key; }
-      const r = AT.cache, tr = T(), b0 = S.c.b, i0 = Math.min(S.c.i, tr.bars[b0].length - 1), start = (r.barStart[b0] || 0) + tr.bars[b0].slice(0, i0).reduce((a, bt) => a + ATS.tk(bt), 0);   // começa na batida do cursor
+      const r = AT.cache, tr = T(), LP = loopRange(), b0 = LP ? LP.a : S.c.b, i0 = LP ? 0 : Math.min(S.c.i, tr.bars[b0].length - 1), start = (r.barStart[b0] || 0) + tr.bars[b0].slice(0, i0).reduce((a, bt) => a + ATS.tk(bt), 0);   // começa na batida do cursor
       // linha do tempo da trilha atual, em ticks, para o marcador mostarda
       const tl = []; for (let b = b0; b < tr.bars.length; b++) { let t = r.barStart[b]; tr.bars[b].forEach((bt, i) => { tl.push([t, b, i]); t += ATS.tk(bt); }); }
       const go = () => {
@@ -598,6 +598,10 @@
           if (tick >= r.endTick - 2) stopPlay(false);
         };
         $('playBtn').firstChild.textContent = '■'; $('playBtn').classList.add('stop'); render();
+        try {   // loop: o som volta sozinho para o começo do trecho
+          if (LP) { const e = LP.b + 1 < r.barStart.length ? r.barStart[LP.b + 1] : r.endTick; sy.playbackRange = { startTick: r.barStart[LP.a] || 0, endTick: e }; sy.isLooping = true; }
+          else { sy.playbackRange = null; sy.isLooping = false; }
+        } catch (e) { /* ok */ }
         sy.play(); sy.tickPosition = start;
         setTimeout(() => { if (S.play && S.play.at && sy.tickPosition < start - 5) sy.tickPosition = start; }, 60);
       };
@@ -608,7 +612,32 @@
     /* ouvir daqui, com o marcador mostarda */
     let raf = 0, stopAt = 0, timeline = [], playWait = false;
     // liga/desliga as outras trilhas na hora, mesmo tocando
-    function applyMutes() { if (!AT.synth || !AT.cache) return; AT.cache.chans.forEach(ch => AT.synth.setChannelVolume(ch, 1)); AT.cache.chans.forEach((ch, k) => AT.synth.setChannelMute(ch, S.hear !== 'all' && k !== S.c.t)); }
+    // ouvindo todas: a trilha que está na tela fica bem mais alta (as outras bem baixinhas, só de fundo), para dar para ouvir nota por nota
+    const BG_VOL = 0.2;
+    function applyMutes() { if (!AT.synth || !AT.cache) return; S._mt = S.c.t; AT.cache.chans.forEach((ch, k) => { AT.synth.setChannelMute(ch, S.hear !== 'all' && k !== S.c.t); AT.synth.setChannelVolume(ch, S.hear === 'all' && k !== S.c.t ? BG_VOL : 1); }); }
+    /* loop: repete do compasso a até o b (inclusive) enquanto não parar */
+    S.loop = { on: false, a: 0, b: 0 };
+    function loopRange() { const n = T().bars.length; if (!S.loop.on || !n) return null; const a = Math.max(0, Math.min(S.loop.a, n - 1)); return { a, b: Math.max(a, Math.min(S.loop.b, n - 1)) }; }
+    const inLoop = b => { const L = loopRange(); return !!L && b >= L.a && b <= L.b; };
+    function loopHtml() {
+      const n = T().bars.length, L = S.loop, opts = sel => Array.from({ length: n }, (_, k) => `<option value="${k}" ${k === sel ? 'selected' : ''}>compasso ${k + 1}</option>`).join('');
+      return `<div class="loopbox"><button class="lp-tog${L.on ? ' on' : ''}" id="tipLoop">🔁 Repetir um trecho (loop): <b>${L.on ? 'ligado' : 'desligado'}</b></button>
+        <div class="lp-range" id="lpRange" ${L.on ? '' : 'hidden'}><label>Do <select id="lpA">${opts(L.a)}</select></label><label>até o <select id="lpB">${opts(L.b)}</select></label></div></div>`;
+    }
+    function loopChanged() { render(); if (S.play) { stopPlay(false); const L = loopRange(); if (L) { S.c.b = L.a; S.c.i = 0; } play(); } }
+    function loopToggle() {
+      const n = T().bars.length; S.loop.on = !S.loop.on;
+      if (S.loop.on) {   // sugestão: do compasso escolhido (ou do trecho selecionado) até o seguinte
+        const sl = selList(), cb = S.play ? S.play.b : S.c.b;
+        if (sl.length) { S.loop.a = Math.min(...sl.map(x => x[0])); S.loop.b = Math.max(...sl.map(x => x[0])); if (S.loop.b === S.loop.a) S.loop.b = Math.min(n - 1, S.loop.a + 1); }
+        else { S.loop.a = cb; S.loop.b = Math.min(n - 1, cb + 1); }
+      }
+      const tb = $('tipLoop'), rg = $('lpRange');
+      if (tb) { tb.classList.toggle('on', S.loop.on); tb.querySelector('b').textContent = S.loop.on ? 'ligado' : 'desligado'; }
+      if (rg) { rg.hidden = !S.loop.on; $('lpA').value = S.loop.a; $('lpB').value = S.loop.b; }
+      toast(S.loop.on ? 'Loop: compassos ' + (S.loop.a + 1) + ' a ' + (S.loop.b + 1) : 'Loop desligado');
+      loopChanged();
+    }
     function setHear(v) {
       S.hear = v; toast(v === 'all' ? (S.play ? 'Tocando todas as trilhas' : 'O ▶ vai tocar todas as trilhas') : (S.play ? 'Tocando só ' : 'O ▶ vai tocar só ') + T().name);
       if (S.play && S.play.at) applyMutes(); else if (S.play) { const b = S.play.b, i = S.play.i; stopPlay(); S.c.b = b; S.c.i = i; play(); }
@@ -622,7 +651,7 @@
     function stopPlay(cut) {
       cancelAnimationFrame(raf);
       if (cut !== false && S.play) { S.c.b = S.play.b; S.c.i = S.play.i; S.move = false; syncCursorFromBeat(); }   // parar = cursor fica onde a música parou
-      if (S.play && S.play.at && AT.synth) { AT.posFn = null; try { AT.synth.stop(); } catch (e) { /* ok */ } }
+      if (S.play && S.play.at && AT.synth) { AT.posFn = null; try { AT.synth.stop(); } catch (e) { /* ok */ } try { AT.synth.isLooping = false; AT.synth.playbackRange = null; } catch (e) { /* ok */ } }
       S.play = null; try { if (window.TabWake) window.TabWake.release(); } catch (e) { /* ok */ }
       if (cut !== false && master) { try { master.disconnect(); } catch (e) { /* ok */ } master = null; }
       $('playBtn').firstChild.textContent = '▶'; $('playBtn').classList.remove('stop'); render();
@@ -839,7 +868,8 @@
       $('undoBtn').innerHTML = '↶' + badge(S.hist.length); $('undoBtn').disabled = !S.hist.length;
       $('redoBtn').innerHTML = '↷' + badge(S.redo.length); $('redoBtn').disabled = !S.redo.length;
       $('keyChip').textContent = '♯ ' + CIF[S.root] + (/Maior|maior|Todas/.test(S.scale) ? '' : 'm') + ({ 'Pentatônica menor': ' penta', 'Pentatônica maior': ' penta', 'Blues': ' blues', 'Todas as notas': ' crom.' }[S.scale] || '');
-      $('hearBadge').hidden = S.hear !== 'all';
+      $('hearBadge').hidden = S.hear !== 'all'; { const L = loopRange(), lb = $('loopBadge'); lb.hidden = !L; if (L) lb.textContent = '🔁' + (L.a + 1) + (L.b > L.a ? '–' + (L.b + 1) : ''); }
+      if (S.play && S.play.at && S._mt !== S.c.t) applyMutes();
       $('actsEdit').hidden = S.padMode === 'sel'; $('actsSel').hidden = S.padMode !== 'sel';
       ROOT.querySelectorAll('#selMode button').forEach(b => b.classList.toggle('on', b.dataset.v === S.selMode));
       const nSel = selCount(), clipTxt = S.clip ? (S.clip.whole ? S.clip.bars.length + ' comp.' : S.clip.beats.length + ' bat.') : '';
@@ -1823,8 +1853,8 @@
     /* compassos numerados na linha da trilha: arrastar para os lados e tocar para ir */
     let stripKey = '', stripTouched = 0, stripCur = -1, stripDown = false;
     function renderStrip(curB) {
-      const tr = T(), el = $('tlStrip'), bad = tr.bars.map((bb, b) => { const is = barIssue(tr, b); return is ? (is.kind === 'short' ? 's' : 'o') : ''; }), key = S.c.t + '|' + tr.color + '|' + tr.bars.map(bb => occ(bb) ? 1 : 0).join('') + '|' + bad.join(',');
-      if (key !== stripKey) { stripKey = key; el.innerHTML = tr.bars.map((bb, b) => `<b data-sb="${b}" class="${occ(bb) ? 'f' : ''}${bad[b] ? ' bad' + bad[b] : ''}" style="${occ(bb) ? 'background:' + tr.color : ''}">${b + 1}</b>`).join(''); }
+      const tr = T(), el = $('tlStrip'), bad = tr.bars.map((bb, b) => { const is = barIssue(tr, b); return is ? (is.kind === 'short' ? 's' : 'o') : ''; }), key = S.c.t + '|' + tr.color + '|' + tr.bars.map(bb => occ(bb) ? 1 : 0).join('') + '|' + bad.join(',') + '|' + (S.loop.on ? S.loop.a + '-' + S.loop.b : '');
+      if (key !== stripKey) { stripKey = key; el.innerHTML = tr.bars.map((bb, b) => `<b data-sb="${b}" class="${occ(bb) ? 'f' : ''}${bad[b] ? ' bad' + bad[b] : ''}${inLoop(b) ? ' lp' : ''}" style="${occ(bb) ? 'background:' + tr.color : ''}">${b + 1}</b>`).join(''); }
       const old = el.querySelector('b.c'); if (old) old.classList.remove('c');
       const c = el.children[curB]; if (!c) return; c.classList.add('c');
       const moved = curB !== stripCur; stripCur = curB;
@@ -2064,6 +2094,7 @@
     function showTip(t) {
       $('tip').innerHTML = `<div class="ti"><div class="ico">${t.icon}</div><h4>${t.title}</h4></div><p>${t.text}</p>` +
         (t.extra === 'hear' && ((S.play ? S.play.b : S.c.b) > 0 || (S.play ? S.play.i : S.c.i) > 0) ? `<button class="ok" id="tipStart" style="background:#3a2160;border-color:var(--pri2);margin:8px 0 2px">⏮ Voltar ao início da música</button>` : '') +
+        (t.extra === 'hear' ? loopHtml() : '') +
         (t.extra === 'hear' ? `<div class="seg" id="tipHear"><button data-v="one" class="${S.hear === 'one' ? 'on' : ''}">Só esta trilha</button><button data-v="all" class="${S.hear === 'all' ? 'on' : ''}">Todas as trilhas</button></div>` : '') +
         '<button class="ok" id="tipOk">Entendi</button>';
       tipBg.classList.add('show'); if (navigator.vibrate) navigator.vibrate(15);
@@ -2072,8 +2103,14 @@
     tipBg.addEventListener('click', e => {
       const h = e.target.closest('#tipHear [data-v]');
       if (h) { tipBg.querySelectorAll('#tipHear button').forEach(x => x.classList.toggle('on', x === h)); setHear(h.dataset.v); return; }
+      if (e.target.closest('#tipLoop')) return loopToggle();
       if (e.target.id === 'tipStart') { closeTip(); return fromStart(); }
       if (e.target.id === 'tipOk' || e.target === tipBg) closeTip();
+    });
+    tipBg.addEventListener('change', e => {
+      if (e.target.id !== 'lpA' && e.target.id !== 'lpB') return;
+      const v = +e.target.value; if (e.target.id === 'lpA') { S.loop.a = v; if (S.loop.b < v) S.loop.b = v; } else { S.loop.b = v; if (S.loop.a > v) S.loop.a = v; }
+      $('lpA').value = S.loop.a; $('lpB').value = S.loop.b; toast('Loop: compassos ' + (S.loop.a + 1) + ' a ' + (S.loop.b + 1)); loopChanged();
     });
     const TIPSEL = 'button, #tlLine';
     on(document, 'pointerdown', e => {
@@ -2133,5 +2170,5 @@
     return handle;
 
   }
-  root.TabEditor = { open, importScore, writeBack, isDirty, fresh, current: () => OPEN.cur };
+  root.TabEditor = { open, importScore, writeBack, isDirty, fresh, current: () => OPEN.cur, eng: () => ENG };
 })(window);
