@@ -245,6 +245,7 @@
       pickRep('"' + (S.score.title || S.fileName) + '" vai com os ajustes de agora: velocidade, trilhas, metrônomo, contagem e mixer (o trecho em repetição não vai: é treino do momento).', itemFromCurrent);
     }
     function extOf(b) {
+      if (window.TBS && window.TBS.isTbs(b)) return '.tbs';
       const head = String.fromCharCode.apply(null, b.subarray(0, 32));
       if (b[0] === 0x50 && b[1] === 0x4b) return '.gp';
       if (/^BCF[ZS]/.test(head)) return '.gpx';
@@ -565,7 +566,7 @@
     }
     function pickFile(mode, repId) {
       const inp = $('repFileInput');
-      inp.accept = mode === 'import' ? '.zip,.tabrep,application/zip' : '.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.capx,.tex,.txt';
+      inp.accept = mode === 'import' ? '.zip,.tabrep,application/zip' : '.tbs,.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.capx,.tex,.txt';
       inp.multiple = mode === 'add';
       inp.value = '';
       inp.onchange = async () => {

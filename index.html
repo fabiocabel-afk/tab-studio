@@ -104,7 +104,7 @@
     <button class="tb round fav-btn" id="btnFav" title="Favoritar esta música" aria-label="Favoritar" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg></button>
     <button class="tb round" id="btnTheme" title="Modo claro / escuro" aria-label="Modo claro / escuro"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
     <button class="tb burger" id="btnMore" title="Menu" aria-label="Menu" aria-haspopup="true"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg><b class="dot-mark" id="moreBadge" hidden></b></button>
-    <input type="file" id="fileInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.capx,.tex,.txt,.zip,.tabrep" hidden>
+    <input type="file" id="fileInput" accept=".tbs,.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.capx,.tex,.txt,.zip,.tabrep" hidden>
     <input type="file" id="repFileInput" hidden>
     <input type="file" id="bkFileInput" accept=".zip,application/zip" hidden>
   </header>
@@ -125,6 +125,7 @@
     <hr>
     <button data-act="saveAs"><svg class="i" aria-hidden="true"><use href="#i-saveas"/></svg><span>Salvar como arquivo…</span><kbd>Ctrl+Shift+S</kbd></button>
     <button data-act="download"><svg class="i" aria-hidden="true"><use href="#i-import"/></svg><span>Baixar arquivo</span></button>
+    <button data-act="exportGp"><svg class="i" aria-hidden="true"><use href="#i-saveas"/></svg><span>Exportar para Guitar Pro (.gp)</span></button>
     <button data-act="midi"><svg class="i" aria-hidden="true"><use href="#i-keys"/></svg><span>Exportar MIDI</span></button>
     <button data-act="print"><svg class="i" aria-hidden="true"><use href="#i-print"/></svg><span>Imprimir / PDF</span></button>
     <button data-act="demo"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg><span>Abrir exemplo</span></button>
@@ -547,6 +548,8 @@
 </div>
 
 <script src="vendor/alphaTab.min.js"></script>
+<script src="vendor/fflate.min.js"></script>
+<script src="js/tbs.js"></script>
 <script src="js/tabops.js"></script>
 <script src="js/store.js"></script>
 <script src="js/wake.js"></script>

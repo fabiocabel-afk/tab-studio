@@ -1,12 +1,13 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.36.1';
+  const APP_VERSION = '2.37.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
      - o alphaTab, ao preparar a música, "enxuga" bends com trecho parado e perde o tempo; aqui guardamos os pontos */
   const TSBend = window.TSBend = window.TSBend || (function () {
+    const TSB = { report: [] };
     const lerp = (P, o) => { const a = P[0], b = P[P.length - 1]; return b[0] === a[0] ? a[1] : a[1] + (b[1] - a[1]) * (o - a[0]) / (b[0] - a[0]); };
     const straight = P => P.slice(1, -1).every(([o, v]) => Math.abs(v - lerp(P, o)) <= 0.5);
     function simplify(P) {
@@ -17,6 +18,7 @@
       const same = mid.filter(q => q[1] === best[1]), t1 = Math.min(...same.map(q => q[0])), t2 = Math.max(...same.map(q => q[0]));
       return t1 === t2 ? [f.slice(), [t1, best[1]], l.slice()] : [f.slice(), [t1, best[1]], [t2, best[1]], l.slice()];
     }
+    TSB.simplify = simplify; TSB.straight = straight;
     try {
       const N = at.model.Note, BP = at.model.BendPoint, F = N.prototype.finish;
       if (!N.prototype.__tsBendKeep) {
@@ -33,11 +35,11 @@
       const E = at.exporter.Gp7Exporter.prototype, X = E.export;
       if (!E.__tsBend) {
         E.export = function (score) {
-          const undo = [];
+          const undo = []; TSB.report = [];
           try {
             (score && score.tracks || []).forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => bt.notes.forEach(n => {
               const h = n.bendPoints; if (!h || h.length < 4 || (h.length === 4 && h[1].value === h[2].value)) return;
-              const old = h.slice(); undo.push([h, old]);
+              const old = h.slice(); undo.push([h, old]); TSB.report.push({ kind: 'bend', track: t.name || '', bar: b.index + 1 });
               const s2 = simplify(old.map(q => [q.offset, q.value])); h.length = 0; s2.forEach(([o, v]) => h.push(new BP(o, v)));
             }))))));
             return X.apply(this, arguments);
@@ -46,7 +48,7 @@
         E.__tsBend = 1;
       }
     } catch (e) { console.warn('bend patch', e); }
-    return { simplify, straight };
+    return TSB;
   })();
   const Ops = window.makeTabOps(at);
   const Tr = window.makeTranspose(at);   // tom do conjunto (js/transpose.js)
@@ -666,7 +668,7 @@
   function loadBytes(bytes, name, extra) {
     let score;
     try {
-      score = at.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings);
+      score = TBS.parse(bytes, api.settings);
     } catch (e) {
       showMsg('Não foi possível abrir', 'O arquivo <b>' + esc(name) + '</b> não foi reconhecido como tablatura/partitura válida.<br><br><span class="muted">' + esc(e.message || e) + '</span>');
       return false;
@@ -745,7 +747,7 @@
     if (!id) { toast('Salve a música no app (Ctrl+S) para poder favoritar'); return; }
     const on = !isFav(id), sc = S.score;
     const rec = (await getRecent()).find(x => x.id === id);
-    const meta = { id, name: (rec && rec.name) || S.srcName || ((S.fileName || sc.title || 'musica') + '.gp'), title: sc.title, artist: sc.artist, size: S.curBytes.length, settings: (rec && rec.settings) || (S.recId === id ? S.repBase : null) };
+    const meta = { id, name: (rec && rec.name) || S.srcName || ((S.fileName || sc.title || 'musica') + extFor(S.curBytes)), title: sc.title, artist: sc.artist, size: S.curBytes.length, settings: (rec && rec.settings) || (S.recId === id ? S.repBase : null) };
     if (await setFav(meta, on, on ? S.curBytes : null)) toast(on ? 'Adicionada aos favoritos' : 'Tirada dos favoritos', on ? 'ok' : '');
   }
   // ao salvar uma versão nova, a estrela acompanha a música aberta
@@ -862,7 +864,7 @@
   async function addCurrentToMine() {
     if (!S.score) { toast('Abra uma música primeiro'); return false; }
     if (S.dirty || !S.curBytes) { toast('Salve a música no app primeiro (menu › Salvar no app)'); return false; }
-    try { await mineFollow(null, S.curBytes, S.srcName || (baseName() + '.gp')); toast('Música posta em Minhas edições', 'ok'); return true; }
+    try { await mineFollow(null, S.curBytes, S.srcName || (baseName() + extFor(S.curBytes))); toast('Música posta em Minhas edições', 'ok'); return true; }
     catch (e) { showMsg('Não foi possível', 'A música não entrou em Minhas edições: ' + esc(e.message || e)); return false; }
   }
   async function openMine(id) {
@@ -1908,8 +1910,31 @@
       showMsg('Verificação falhou', 'O arquivo gerado não confere com a música aberta (notas ' + n1 + ' → ' + n2 + ', compassos ' + S.score.masterBars.length + ' → ' + check.masterBars.length + '). Por segurança ele <b>não</b> foi salvo. Seu trabalho continua no rascunho automático.');
       return null;
     }
-    return { data, notes: n2, bars: check.masterBars.length };
+    return { data, notes: n2, bars: check.masterBars.length, adapt: (TSBend.report || []).slice() };
   }
+  // grava no formato próprio (.tbs): guarda tudo como está no app; conferido (relê o arquivo gerado e compara)
+  function tbsChecked() {
+    const sc = S.score;
+    try {
+      const r = TBS.encode(sc, api.settings, APP_VERSION), n1 = Ops.countNotes(sc), n2 = Ops.countNotes(r.score);
+      if (n1 !== n2) throw new Error('notas ' + n1 + ' → ' + n2);
+      return { data: r.data, notes: n2, bars: r.score.masterBars.length, adapt: [] };
+    } catch (e) {
+      showMsg('Falha ao salvar', 'A música <b>não</b> foi salva porque a conferência falhou:<br><span class="muted">' + esc(e.message || e) + '</span><br><br>Seu trabalho continua aberto e no rascunho automático.');
+      return null;
+    }
+  }
+  // o que precisou ser adaptado para caber no Guitar Pro (a versão completa continua no app / no .tbs)
+  function adaptHtml(list) {
+    const by = {}; list.forEach(a => { const k = a.kind + '|' + a.track; (by[k] = by[k] || { kind: a.kind, track: a.track, bars: [] }).bars.push(a.bar); });
+    const what = { bend: n => n + (n > 1 ? ' bends' : ' bend') + ' com mais pontos do que o Guitar Pro aceita (ou com os pontos do meio em alturas diferentes) — ' + (n > 1 ? 'foram simplificados' : 'foi simplificado') + ' para o formato dele: começo, um trecho parado e fim' };
+    return '<ul style="margin:6px 0 0 18px;padding:0">' + Object.values(by).map(g => { const bars = [...new Set(g.bars)].sort((a, b) => a - b); return '<li><b>' + esc(g.track || 'Trilha') + '</b>: ' + what[g.kind](g.bars.length) + ' (compasso' + (bars.length > 1 ? 's ' : ' ') + bars.slice(0, 12).join(', ') + (bars.length > 12 ? '…' : '') + ').</li>'; }).join('') + '</ul>';
+  }
+  function askFormat(title, lead) {
+    return showMsg(title, (lead ? lead + '<br><br>' : '') + '<b>Tab Studio (.tbs)</b> — guarda tudo exatamente como está no app. Abre só no Tab Studio: é o melhor para continuar compondo.<br><br><b>Guitar Pro (.gp)</b> — para abrir no Guitar Pro 7 ou 8. O que o Guitar Pro não aceita é adaptado, e o app mostra a lista.',
+      [{ label: 'Cancelar', value: 'cancel' }, { label: 'Guitar Pro (.gp)', value: 'gp' }, { label: 'Tab Studio (.tbs)', value: 'tbs', primary: true }]);
+  }
+  const extFor = b => (b && TBS.isTbs(b) ? '.tbs' : '.gp');
   const baseName = () => safeName((S.fileName || (S.score && S.score.title) || 'musica').replace(/\s*\(original\)\s*$/i, ''));
   function changeSuffix() {
     const p = [];
@@ -1924,7 +1949,7 @@
       const list = await getRecent(), m = list.find(x => x.id === S.origId);
       const mark = nm => /\(original\)/i.test(nm) ? nm : nm.replace(/\.[^.]+$/, '') + ' (original)' + ((/\.[^.]+$/.exec(nm) || [''])[0]);
       if (m) { if (m.name !== mark(m.name)) { m.name = mark(m.name); await Store.set('recent', list); } }
-      else if (S.curBytes) await addRecent(S.curBytes, mark(S.srcName || (baseName() + '.gp')));   // veio do repertório: guarda a original nos recentes
+      else if (S.curBytes) await addRecent(S.curBytes, mark(S.srcName || (baseName() + extFor(S.curBytes))));   // veio do repertório: guarda a original nos recentes
       S.origKept = true;
     } catch (e) { /* segue: o arquivo de origem continua no aparelho */ }
   }
@@ -1932,9 +1957,9 @@
     const quiet = !!(opt && opt.quiet);
     if (!S.score) { toast('Nada para salvar'); return false; }
     if (!(await settleKeyTest())) return false;
-    const r = exportChecked(); if (!r) return false;
+    const r = tbsChecked(); if (!r) return false;
     await keepOriginal();
-    const name = baseName() + '.gp';
+    const name = baseName() + '.tbs';
     // música dos recentes: o arquivo novo leva os ajustes já aplicados; música nova passa a ter os de agora
     const carry = S.rep ? undefined : (S.recId ? S.repBase : (captureSettings() || undefined));
     const stored = await addRecent(r.data, name, carry);
@@ -1953,15 +1978,20 @@
     else toast('Salvo no app: ' + name + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (S.rep ? ' — repertório atualizado' : '') + '. Está em Minhas edições (menu). O arquivo de origem não foi alterado; para ter o arquivo, use "Salvar como" ou "Baixar".', 'ok', 6500);
     return true;
   }
-  async function saveAsFile() {
+  async function saveAsFile(fmt) {
     if (!S.score) { toast('Nada para salvar'); return false; }
+    if (fmt !== 'gp' && fmt !== 'tbs') fmt = await askFormat('Salvar como arquivo');
+    if (fmt !== 'gp' && fmt !== 'tbs') return false;
     if (!(await settleKeyTest())) return false;
-    const r = exportChecked(); if (!r) return false;
-    const name = baseName() + changeSuffix() + '.gp';
+    const gp = fmt === 'gp', r = gp ? exportChecked() : tbsChecked(); if (!r) return false;
+    const lossy = gp && r.adapt.length > 0;
+    if (lossy && await showMsg('Adaptado para o Guitar Pro', 'Para caber no Guitar Pro, isto foi adaptado:' + adaptHtml(r.adapt) + '<br>A versão completa continua aberta aqui. Para guardá-la, salve também em <b>Tab Studio (.tbs)</b> ou no app.',
+      [{ label: 'Cancelar', value: 'cancel' }, { label: 'Exportar assim', value: 'ok', primary: true }]) !== 'ok') { toast('Exportação cancelada'); return false; }
+    const ext = gp ? '.gp' : '.tbs', name = baseName() + changeSuffix() + ext;
     let how = null, shownName = name;
     try {
       if (window.showSaveFilePicker && !FRAMED) {
-        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'Guitar Pro 7/8', accept: { 'application/octet-stream': ['.gp'] } }] });
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: [gp ? { description: 'Guitar Pro 7/8', accept: { 'application/octet-stream': ['.gp'] } } : { description: 'Tab Studio', accept: { 'application/octet-stream': ['.tbs'] } }] });
         const w = await h.createWritable(); await w.write(new Blob([r.data])); await w.close(); how = 'file'; shownName = h.name;
       }
     } catch (e) {
@@ -1973,17 +2003,21 @@
       if (d !== 'download' && d !== 'zip') { fileNotDelivered(d); return false; }
       how = d; if (d === 'zip') shownName = name + '.zip';
     }
+    if (lossy) {   // o .gp adaptado não é a música inteira: o app continua com a versão completa (e não a dá por salva)
+      toast((how === 'file' ? 'Exportado' : 'Baixado') + ' para o Guitar Pro: ' + shownName + ' (com adaptações). A versão completa continua aberta aqui.', 'ok', 6000);
+      return true;
+    }
     await keepOriginal();
     S.dirty = false; updateTitle(); clearDraft();
     const oldId = curFileId();
     await favFollow(oldId, r.data, shownName.replace(/\.zip$/i, ''));
-    S.curBytes = r.data; S.srcName = shownName.replace(/\.zip$/i, ''); S.fileName = S.srcName.replace(/\.gp$/i, ''); S.origId = null;
+    S.curBytes = r.data; S.srcName = shownName.replace(/\.zip$/i, ''); S.fileName = S.srcName.replace(/\.(gp|tbs)$/i, ''); S.origId = null;
     S.chg = { key: 0, edited: false };
     const carry = S.rep ? undefined : (S.recId ? S.repBase : (captureSettings() || undefined));
     if (await addRecent(r.data, S.srcName, carry) && !S.rep) { S.recId = hashBytes(r.data); if (carry) S.repBase = JSON.parse(JSON.stringify(carry)); }
     if (Rep) Rep.onSaved(r.data);
     updateTitle();
-    toast((how === 'file' ? 'Salvo' : 'Baixado') + ' e verificado: ' + shownName + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (how === 'zip' ? ' — o .gp está dentro do .zip' : ''), 'ok', 5000);
+    toast((how === 'file' ? 'Salvo' : 'Baixado') + ' e verificado: ' + shownName + ' (' + r.notes + ' notas, ' + r.bars + ' compassos)' + (how === 'zip' ? ' — o ' + ext + ' está dentro do .zip' : ''), 'ok', 5000);
     return true;
   }
   // baixa como está: sem alterações vai o arquivo original (no formato dele); com alterações, um .gp conferido
@@ -1991,8 +2025,13 @@
     if (!S.score) { toast('Abra uma música primeiro'); return false; }
     if (!(await settleKeyTest())) return false;
     let data, name;
-    if (!S.dirty && S.curBytes) { data = S.curBytes; name = (S.srcName || (baseName() + '.gp')).replace(/\s*\(original\)(?=\.[^.]+$|$)/i, ''); }
-    else { const r = exportChecked(); if (!r) return false; data = r.data; name = baseName() + changeSuffix() + '.gp'; }
+    if (!S.dirty && S.curBytes) { data = S.curBytes; name = (S.srcName || (baseName() + extFor(S.curBytes))).replace(/\s*\(original\)(?=\.[^.]+$|$)/i, ''); }
+    else {
+      const fmt = await askFormat('Baixar arquivo', 'A música tem alterações ainda não salvas.'); if (fmt !== 'gp' && fmt !== 'tbs') return false;
+      const r = fmt === 'gp' ? exportChecked() : tbsChecked(); if (!r) return false;
+      if (r.adapt.length && await showMsg('Adaptado para o Guitar Pro', 'Para caber no Guitar Pro, isto foi adaptado:' + adaptHtml(r.adapt) + '<br>A versão completa continua aberta aqui.', [{ label: 'Cancelar', value: 'cancel' }, { label: 'Baixar assim', value: 'ok', primary: true }]) !== 'ok') return false;
+      data = r.data; name = baseName() + changeSuffix() + (fmt === 'gp' ? '.gp' : '.tbs');
+    }
     const d = await deliverFile(data, name);
     if (d !== 'download' && d !== 'zip') { fileNotDelivered(d); return false; }
     toast('Baixado: ' + name + (d === 'zip' ? ' (dentro de um .zip)' : ''), 'ok', 4500);
@@ -2178,7 +2217,7 @@
     showMsg('Atalhos do editor', '<table>' + rows.map(r => '<tr><td><kbd>' + r[0] + '</kbd></td><td>' + r[1] + '</td></tr>').join('') + '</table>');
   }
   function aboutDialog() {
-    showMsg('Sobre o Tab Studio', 'Versão ' + APP_VERSION + '.<br>Leitura, reprodução, impressão e edição de tablaturas e partituras no navegador, funcionando offline.<br><br>Formatos de leitura: Guitar Pro 3, 4, 5 (.gp3/.gp4/.gp5), 6 (.gpx), 7 e 8 (.gp), MusicXML, Capella e alphaTex.<br>Formato de gravação: Guitar Pro 7/8 (.gp) e MIDI.<br><br><span class="muted">Motor de notação: alphaTab (MPL-2.0). Fonte musical: Bravura (SIL OFL). Sons: SoundFont Sonivox (Leve) e GeneralUser GS, de S. Christian Collins (Realista). 3D: three.js (MIT). Guitarra Les Paul 3D: "Generic Les Paul Guitar", de simonrepp (Blend Swap, CC0). Bateria 3D: "Rack Drum Set" (Blend Swap #85792, CC0), só a geometria, com cores próprias.</span>');
+    showMsg('Sobre o Tab Studio', 'Versão ' + APP_VERSION + '.<br>Leitura, reprodução, impressão e edição de tablaturas e partituras no navegador, funcionando offline.<br><br>Formatos de leitura: Tab Studio (.tbs), Guitar Pro 3, 4, 5 (.gp3/.gp4/.gp5), 6 (.gpx), 7 e 8 (.gp), MusicXML, Capella e alphaTex.<br>Formato de gravação: Tab Studio (.tbs, guarda tudo como está no app), Guitar Pro 7/8 (.gp, com adaptações quando preciso) e MIDI.<br><br><span class="muted">Motor de notação: alphaTab (MPL-2.0). Fonte musical: Bravura (SIL OFL). Sons: SoundFont Sonivox (Leve) e GeneralUser GS, de S. Christian Collins (Realista). 3D: three.js (MIT). Guitarra Les Paul 3D: "Generic Les Paul Guitar", de simonrepp (Blend Swap, CC0). Bateria 3D: "Rack Drum Set" (Blend Swap #85792, CC0), só a geometria, com cores próprias.</span>');
   }
 
   /* ---------------- instrumento na tela (braço/teclado, 2D/3D) ---------------- */
@@ -2638,12 +2677,11 @@
   function currentBytes() {
     if (S.curBytes && !S.dirty) return S.curBytes;
     const sc = S.test ? S.test.orig : S.score;   // testando tom: vai a música original
-    const data = new at.exporter.Gp7Exporter().export(sc, api.settings);
-    const check = at.importer.ScoreLoader.loadScoreFromBytes(data, api.settings);
-    if (Ops.countNotes(check) !== Ops.countNotes(sc) || check.masterBars.length !== sc.masterBars.length || check.tracks.length !== sc.tracks.length) throw new Error('a conversão da música não conferiu');
-    return data;
+    const r = TBS.encode(sc, api.settings, APP_VERSION);   // formato próprio: guarda tudo, conferido
+    if (Ops.countNotes(r.score) !== Ops.countNotes(sc)) throw new Error('a conversão da música não conferiu');
+    return r.data;
   }
-  function parseScore(bytes) { return at.importer.ScoreLoader.loadScoreFromBytes(bytes, api.settings); }
+  function parseScore(bytes) { return TBS.parse(bytes, api.settings); }
   /* entrega um .zip pronto (exportar repertório) */
   async function deliverZip(bytes, name) {
     if (!FRAMED) { downloadBlob(new Blob([bytes], { type: 'application/zip' }), name); return 'download'; }
@@ -2903,7 +2941,7 @@
   function revertScore() {
     if (S.test) endKeyTest();
     if (S.curBytes) {
-      const sc = at.importer.ScoreLoader.loadScoreFromBytes(S.curBytes, api.settings);
+      const sc = TBS.parse(S.curBytes, api.settings);
       swapScore(sc);
     } else {
       while (S.undo.length) { S.score = Ops.restore(S.undo.pop(), api.settings); S.chg = S.undoChg.pop() || S.chg; }
@@ -3022,7 +3060,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     closePopups();
-    ({ open: () => $('fileInput').click(), recent: recentDialog, mine: () => Rep.openLibrary('mine'), reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
+    ({ open: () => $('fileInput').click(), recent: recentDialog, mine: () => Rep.openLibrary('mine'), reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), exportGp: () => saveAsFile('gp'), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
   };
 
   /* arrastar e soltar */
@@ -3128,6 +3166,6 @@
   // ganchos para testes automatizados
   window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
-    loadBytes, setScore, getRecent, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
+    loadBytes, setScore, getRecent, getMine, openMine, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
 })();

@@ -18,6 +18,7 @@
     {
       "action": "./index.html",
       "accept": {
+        "application/x-tab-studio": [".tbs"],
         "application/x-guitar-pro": [".gp", ".gp3", ".gp4", ".gp5", ".gpx"],
         "application/vnd.recordare.musicxml+xml": [".musicxml", ".xml"],
         "application/vnd.recordare.musicxml": [".mxl"]
