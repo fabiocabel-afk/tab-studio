@@ -30,11 +30,17 @@
     /** Recalcula o modelo inteiro (ida e volta em JSON). */
     function normalize(score, settings) {
       const js = M.JsonConverter.scoreToJsObject(score);
-      return M.JsonConverter.jsObjectToScore(js, settingsOrNew(settings));
+      const r = M.JsonConverter.jsObjectToScore(js, settingsOrNew(settings)); if (score.__ts) r.__ts = score.__ts; return r;
     }
 
-    function snapshot(score) { return M.JsonConverter.scoreToJson(score); }
-    function restore(json, settings) { return M.JsonConverter.jsonToScore(json, settingsOrNew(settings)); }
+    // score.__ts = dados do Tab Studio que o alphaTab não conhece (ex.: tons da música); vão junto no começo do JSON
+    const TSX = /^\{"__ts":("(?:[^"\\]|\\.)*"),/;
+    function snapshot(score) { const j = M.JsonConverter.scoreToJson(score); return score.__ts ? '{"__ts":' + JSON.stringify(JSON.stringify(score.__ts)) + ',' + j.slice(1) : j; }
+    function restore(json, settings) {
+      const sc = M.JsonConverter.jsonToScore(json, settingsOrNew(settings));
+      if (typeof json === 'string' && json.startsWith('{"__ts":')) { const m = TSX.exec(json.slice(0, 50000)); if (m) try { sc.__ts = JSON.parse(JSON.parse(m[1])); } catch (e) { /* ok */ } }
+      return sc;
+    }
 
     function freeChannels(score) {
       const used = new Set();

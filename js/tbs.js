@@ -27,14 +27,16 @@
   function encode(score, settings, app) {
     const json = at.model.JsonConverter.scoreToJson(score);
     const head = { tbs: 1, app: 'Tab Studio ' + (app || ''), saved: new Date().toISOString(), title: score.title || '', tracks: score.tracks.length, bars: score.masterBars.length };
+    if (score.__ts) head.ts = score.__ts;   // dados do Tab Studio que o Guitar Pro não tem (ex.: tons da música)
     const data = pack(head, json);
     const back = unpack(data);
     if (back.json !== json) throw new Error('a conferência do .tbs não bateu (o conteúdo relido é diferente)');
-    const sc2 = at.model.JsonConverter.jsonToScore(back.json, settings);
+    const sc2 = at.model.JsonConverter.jsonToScore(back.json, settings); if (back.head.ts) sc2.__ts = back.head.ts;
+    if (JSON.stringify(back.head.ts || null) !== JSON.stringify(score.__ts || null)) throw new Error('a conferência do .tbs não bateu (dados do app)');
     if (sc2.masterBars.length !== score.masterBars.length || sc2.tracks.length !== score.tracks.length) throw new Error('a conferência do .tbs não bateu (compassos/trilhas)');
     return { data, score: sc2 };
   }
-  function decode(b, settings) { return at.model.JsonConverter.jsonToScore(unpack(b).json, settings); }
+  function decode(b, settings) { const u = unpack(b), sc = at.model.JsonConverter.jsonToScore(u.json, settings); if (u.head.ts) sc.__ts = u.head.ts; return sc; }
   // abre qualquer formato: .tbs pelo nosso leitor, o resto pelo alphaTab (Guitar Pro, MusicXML…)
   function parse(b, settings) { return isTbs(b) ? decode(b, settings) : at.importer.ScoreLoader.loadScoreFromBytes(b, settings); }
   window.TBS = { isTbs, encode, decode, parse, unpack, EXT: '.tbs' };

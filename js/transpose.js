@@ -120,6 +120,8 @@
       const a = analyze(score, n, mode, skip);
       if (!n) return a;
       if (!a.modes[mode].ok) throw new Error(a.modes[mode].why);
+      // os tons guardados na música (Tab Studio) acompanham a mudança de tom
+      if (score.__ts && Array.isArray(score.__ts.keys)) score.__ts = Object.assign({}, score.__ts, { keys: score.__ts.keys.map(k => Object.assign({}, k, { root: (((k.root + n) % 12) + 12) % 12 })) });
       for (const p of a.plan) {
         const t = score.tracks[p.i];
         if (p.kind === 'perc' || p.kind === 'off') continue;
