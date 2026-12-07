@@ -342,3 +342,48 @@
 
 /* combinar */
 #edm #pasteMixBtn, #edm #pasteMix2Btn { border-color: #FF9901; }
+
+/* ===== modo claro: a edição segue o tema do app (html[data-theme=light]) ===== */
+html[data-theme="light"] #edm { --bg: #f4f0f9; --panel: #ffffff; --panel2: #f1ebf8; --line: #ddd3ea; --txt: #1d1729; --mute: #6b5a86; --pri2: #7a3fb0; --paper: #ffffff; background: #e9e3f1; color-scheme: light; }
+html[data-theme="light"] #edm .tl-strip b { border-color: #d9cfe6; color: #7a6e8e; }
+html[data-theme="light"] #edm .tl-strip b.c:not(.f) { background: #fff1dc; }
+html[data-theme="light"] #edm .tpanel, html[data-theme="light"] #edm .tp-ruler, html[data-theme="light"] #edm .tp-corner, html[data-theme="light"] #edm .tp-name { background: #ffffff; }
+html[data-theme="light"] #edm .tpanel { box-shadow: 0 12px 30px #3b1d5e33; }
+html[data-theme="light"] #edm .tpback { background: #1d172933; }
+html[data-theme="light"] #edm .tp-row.drag { background: #efe6fa; box-shadow: 0 4px 16px #3b1d5e44; }
+html[data-theme="light"] #edm .tp-name .tn { color: #3d3150; }
+html[data-theme="light"] #edm .tp-cell i { border-color: #d9cfe6; }
+html[data-theme="light"] #edm .tp-foot button, html[data-theme="light"] #edm .add, html[data-theme="light"] #edm .kadd { color: #5a2e86; }
+html[data-theme="light"] #edm .acts .hl, html[data-theme="light"] #edm .info .pastebtn, html[data-theme="light"] #edm .card .c5 #pasteBtn, html[data-theme="light"] #edm .sgrid .hl, html[data-theme="light"] #edm .roots button.in, html[data-theme="light"] #edm .k.in { background: #e9dcf7; color: #3b1d5e; }
+html[data-theme="light"] #edm .tabs button { color: #5d4f72; }
+html[data-theme="light"] #edm .tabs button.on { color: #3b1d5e; background: #642a9012; }
+html[data-theme="light"] #edm .tabs button.off { color: #b3a9c2; }
+html[data-theme="light"] #edm .ic.info { color: #5a2e86; }
+html[data-theme="light"] #edm .chip { background: #fff1dc; color: #8a4b00; }
+html[data-theme="light"] #edm .card .c3 i { background: #ece2f8; color: #3b1d5e; }
+html[data-theme="light"] #edm .card .c3 i.root { background: #ffe2b3; color: #6a3d00; }
+html[data-theme="light"] #edm .card .c3 i.out { background: #fde3ea; color: #a3243f; }
+html[data-theme="light"] #edm .card .c3 i.fx { background: #e5f4d4; color: #3d6410; }
+html[data-theme="light"] #edm .card .c5 button, html[data-theme="light"] #edm .sgrid button, html[data-theme="light"] #edm .grid2 button.half { background: #f1ebf8; }
+html[data-theme="light"] #edm .helpl, html[data-theme="light"] #edm .tip p { color: #3d3150; }
+html[data-theme="light"] #edm .k.root, html[data-theme="light"] #edm .roots button.root { background: #ffe2b3; color: #6a3d00; }
+html[data-theme="light"] #edm .k.out, html[data-theme="light"] #edm .roots button.out { background: #f1eef5; color: #a59bb5; border-color: #e3dcec; }
+html[data-theme="light"] #edm .sel { box-shadow: 0 0 0 3px #642A90 inset, 0 0 10px #642a9066 !important; }
+html[data-theme="light"] #edm .ht button.on { background: #fff1dc; }
+html[data-theme="light"] #edm .tip { box-shadow: 0 16px 40px #3b1d5e44; }
+html[data-theme="light"] #edm .sheetbg { background: #1d172966; }
+html[data-theme="light"] #edm .bs .danger, html[data-theme="light"] #edm .bs .bmg .bmdanger { color: #c2264d; border-color: #f1b9c6; }
+html[data-theme="light"] #edm .bctl button[data-bpt="del"], html[data-theme="light"] #edm .grid2 button.delb, html[data-theme="light"] #edm .kdel { color: #b0304f; }
+html[data-theme="light"] #edm .lp-tog { background: #f1ebf8; border-color: #ddd3ea; }
+html[data-theme="light"] #edm .lp-tog.on { background: #fff1dc; border-color: #FF9901; }
+html[data-theme="light"] #edm .lp-range select { background: #ffffff; color: #1d1729; }
+html[data-theme="light"] #edm .kuse, html[data-theme="light"] #edm .kdel, html[data-theme="light"] #edm .bs h3 .beye { border-color: #ddd3ea; }
+html[data-theme="light"] #edm #tipStart, html[data-theme="light"] #edm #saveBtn { background: #e9dcf7 !important; color: #3b1d5e; }
+html[data-theme="light"] #edm .focus-tag { background: #f1ebf8; }
+html[data-theme="light"] #edm .tl-strip { background: #e6deef; }
+html[data-theme="light"] #edm .tl-strip b.c:not(.f) { color: #8a4b00; }
+html[data-theme="light"] #edm .tp-row.cur .tp-name { background: #efe6fa; }
+html[data-theme="light"] #edm .toast { background: #ffffff; color: #1d1729; box-shadow: 0 6px 20px #3b1d5e33; }
+html[data-theme="light"] #edm .tipbg { background: #1d172955; }
+html[data-theme="light"] #edm .hint b[style*="ffd9a0"], html[data-theme="light"] #edm p b[style*="ffd9a0"] { color: #b86a00 !important; }
+html[data-theme="light"] #edm .hint b[style*="d9c6f5"], html[data-theme="light"] #edm p b[style*="d9c6f5"] { color: #642A90 !important; }
