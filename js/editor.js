@@ -289,7 +289,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small><small class=\"lpb\" id=\"loopBadge\" hidden>🔁</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small><small class=\"lpb\" id=\"loopBadge\" hidden>🔁</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button><button id=\"pasteMixBtn\" hidden>Combinar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"pasteMix2Btn\">Combinar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -878,7 +878,7 @@
       ROOT.querySelectorAll('#selMode button').forEach(b => b.classList.toggle('on', b.dataset.v === S.selMode));
       const nSel = selCount(), clipTxt = S.clip ? (S.clip.whole ? S.clip.bars.length + ' comp.' : S.clip.beats.length + ' bat.') : '';
       $('selInfo').textContent = nSel ? nSel + (nSel > 1 ? ' batidas selecionadas' : ' batida selecionada') : S.selMode === 'range' ? 'Toque no início e no fim do trecho' : 'Toque nas batidas que quiser';
-      $('pasteBtn').hidden = !S.clip; $('pasteBtn').textContent = 'Colar (' + clipTxt + ')'; $('paste2Btn').textContent = 'Colar'; $('paste2Btn').disabled = !S.clip;
+      $('pasteBtn').hidden = !S.clip; $('pasteBtn').textContent = 'Colar (' + clipTxt + ')'; $('paste2Btn').textContent = 'Colar'; $('paste2Btn').disabled = !S.clip; $('pasteMixBtn').hidden = !S.clip; $('pasteMix2Btn').disabled = !S.clip;
       ['copyBtn', 'cutBtn', 'selDelBtn', 'selClrBtn'].forEach(id => { $(id).disabled = !nSel; });
       renderKbd();
     }
@@ -1122,7 +1122,7 @@
         <div class="bmg"><button data-bm="left">⇤ Adicionar à esquerda</button><button data-bm="right">Adicionar à direita ⇥</button></div>
         <p class="hint">Adicionar e excluir valem para <b>todas as trilhas</b> — os compassos andam juntos.</p>
         <div class="bmg"><button data-bm="copy">⧉ Copiar<small>só ${esc(T().name)}</small></button><button data-bm="copyall">⧉ Copiar<small>todas as trilhas</small></button></div>
-        ${cl ? `<div class="bmg"><button data-bm="pastehere">Colar aqui<small>troca o conteúdo deste</small></button><button data-bm="pastenew">Colar como novo<small>à direita deste</small></button></div><p class="hint">Copiado: compasso ${cl.n} (${cl.all ? 'todas as trilhas' : esc(cl.tracks[0].name)}).</p>` : ''}
+        ${cl ? `<div class="bmg"><button data-bm="pastehere">Colar aqui<small>troca o conteúdo deste</small></button><button data-bm="pastenew">Colar como novo<small>à direita deste</small></button></div><div class="bmg"><button data-bm="pastemix">⧉+ Colar combinando<small>junta com o que já está aqui</small></button></div><p class="hint">Copiado: compasso ${cl.n} (${cl.all ? 'todas as trilhas' : esc(cl.tracks[0].name)}).</p>` : ''}
         <div class="bmg"><button data-bm="clear">⌫ Limpar compasso<small>esvazia em ${esc(T().name)}</small></button><button data-bm="del" class="bmdanger">🗑 Excluir compasso<small>de todas as trilhas</small></button></div>`);
     }
     function pasteBar(b) {
@@ -1146,6 +1146,14 @@
         snap(); let at = b; if (a === 'pastenew') { at = b + 1; insertBars(at, 1, S.barClip.ts); }
         const r = pasteBar(at); S.c.b = at; S.c.i = 0; closeBS(); syncCursorFromBeat(); render();
         return toast('Colado no compasso ' + (at + 1) + (r.fail ? ` — ${r.fail} nota(s) não couberam` : '') + (r.skip ? ` — ${r.skip} trilha(s) de outro tipo ficaram como estavam` : ''));
+      }
+      if (a === 'pastemix') {
+        if (!S.barClip) return nope('Nada copiado ainda');
+        snap(); let fail = 0, skip = 0, tup = 0; const cl = S.barClip;
+        const mixIn = (src, dst) => { if ((src.kind === 'drum') !== (dst.kind === 'drum')) { skip++; return; } let T = 0; src.bar.forEach(bt => { const L = ATS.tk(bt); if (T + L <= capOf(b) + 0.5) { const r = mergeSpan(dst, b, T, bt, src); fail += r.fail || 0; if (r.tup) tup++; } T += L; }); };
+        if (cl.all) cl.tracks.forEach((src, k) => { if (S.tracks[k]) mixIn(src, S.tracks[k]); }); else mixIn(cl.tracks[0], tr);
+        S.c.i = 0; closeBS(); syncCursorFromBeat(); render();
+        return toast('Combinado no compasso ' + (b + 1) + (fail ? ` — ${fail} nota(s) não couberam` : '') + (tup ? ` — ${tup} batida(s) com tercina/quiáltera não combinaram` : '') + (skip ? ` — ${skip} trilha(s) de outro tipo ficaram como estavam` : ''));
       }
       if (a === 'clear') { snap(); tr.bars[b] = restsFor(capOf(b)); S.c.i = 0; S.sel = null; closeBS(); syncCursorFromBeat(); render(); return toast('Compasso ' + (b + 1) + ' limpo em ' + tr.name); }
       if (a === 'delok') {
@@ -1489,21 +1497,92 @@
       });
       return res;
     }
-    function paste() {
+    function paste(mode) {
       if (S.play) stopPlay();
       const cl = S.clip; if (!cl) return nope('Nada copiado ainda');
       const tr = T(); if ((cl.from.kind === 'drum') !== (tr.kind === 'drum')) return nope(tr.kind === 'drum' ? 'Notas não colam na bateria' : 'Bateria só cola em trilha de bateria');
       snap(); let fail = 0; const keys = [];
       const ensure = b => { while (b >= tr.bars.length) insertBars(tr.bars.length, 1); };
-      if (cl.whole) {
-        cl.bars.forEach((src, k) => { const b = S.c.b + k; ensure(b); const nb = src.map(bt => { const r = conv(cl.from, tr, bt.notes, src); fail += r.fail; return Object.assign(fresh(bt), { notes: r.notes }); }); tr.bars[b] = nb; nb.forEach((_, i) => keys.push(sk(b, i))); });
+      let tup = 0, over = 0; const mix = mode === 'mix';
+      if (cl.whole && !mix) {   // compassos inteiros: troca o compasso todo (como antes)
+        cl.bars.forEach((src, k) => { const b = S.c.b + k; ensure(b); const nb = src.map(bt => { const r = conv(cl.from, tr, bt.notes, src); fail += r.fail; return Object.assign(JSON.parse(JSON.stringify(bt)), { notes: r.notes }); }); tr.bars[b] = nb; nb.forEach((_, i) => keys.push(sk(b, i))); });
         S.c.i = 0;
       } else {
-        let b = S.c.b, i = S.c.i;
-        cl.beats.forEach(src => { ensure(b); const r = conv(cl.from, tr, src.notes, tr.bars[b]); fail += r.fail; tr.bars[b][i] = Object.assign(fresh(src), { notes: r.notes }); keys.push(sk(b, i)); i++; if (i >= tr.bars[b].length) { b++; i = 0; } });
+        // pelo TEMPO: começa no cursor e ocupa exatamente o tempo do que foi copiado (colcheias numa pausa de semibreve ficam no mesmo compasso)
+        const groups = cl.whole ? cl.bars : [cl.beats];
+        let b = S.c.b, T = cl.whole ? 0 : tline(tr.bars[b])[Math.min(S.c.i, tr.bars[b].length - 1)].a;
+        groups.forEach((beats, gi) => {
+          if (cl.whole && gi > 0) { b++; T = 0; }
+          beats.forEach(src => {
+            const L = ATS.tk(src); ensure(b);
+            if (T >= capOf(b) - 0.5 || T + L > capOf(b) + 0.5) { if (L > capOf(b + 1 < tr.bars.length ? b + 1 : b) + 0.5) { over++; return; } b++; T = 0; ensure(b); }
+            const r = mix ? mergeSpan(tr, b, T, src, cl.from) : replaceSpan(tr, b, T, src, cl.from);
+            fail += r.fail || 0; if (r.tup) tup++;
+            const k = tline(tr.bars[b]).findIndex(x => Math.abs(x.a - T) < 0.5); if (k >= 0) keys.push(sk(b, k));
+            T += L;
+          });
+        });
+        S.c.i = Math.min(S.c.i, tr.bars[S.c.b].length - 1);
       }
       S.padMode = 'sel'; S.move = false; S.sel = { t: S.c.t, keys: new Set(keys), anchor: null, done: true }; syncCursorFromBeat();
-      render(); toast('Colado em ' + tr.name + (fail ? ` — ${fail} nota(s) não couberam` : '') + ' · já selecionado');
+      render(); toast((mix ? 'Combinado em ' : 'Colado em ') + tr.name + (fail ? ` — ${fail} nota(s) não couberam` : '') + (tup ? ` — ${tup} batida(s) com tercina/quiáltera não combinaram (ritmos diferentes)` : '') + (over ? ` — ${over} batida(s) maiores que o compasso ficaram de fora` : '') + ' · já selecionado');
+    }
+    /* ---------- colar pelo tempo: peças ---------- */
+    function tline(bb) { let t = 0; return bb.map(bt => { const a = t; t += ATS.tk(bt); return { bt, a, z: t }; }); }
+    // divide um tempo em figuras exatas (como as pausas); null se não der certinho (tercinas)
+    function exactChunks(ticks, pos) { const out = []; let r = Math.round(ticks), at = Math.round(pos || 0), g = 0;
+      while (r > 0 && g++ < 64) { const d = RESTS.find(d => { const v = 3840 / d; return v <= r && at % v === 0; }) || RESTS.find(d => 3840 / d <= r); if (!d) return null; const v = 3840 / d; out.push(d); r -= v; at += v; }
+      return r === 0 ? out : null; }
+    // continuação ligada de uma nota (o som segue, sem tocar de novo)
+    function tieCopy(n) { if (n.p != null) return null; const fx = { tie: true }; ['pm', 'ring', 'harm'].forEach(k => { if (n.fx && n.fx[k]) fx[k] = JSON.parse(JSON.stringify(n.fx[k])); }); return Object.assign(n.m != null ? { m: n.m } : { s: n.s, f: n.f }, { fx }); }
+    // pedaço de uma batida: [at, at+len); cont = é continuação (notas ligadas); asRest = vira pausa
+    function cutBeat(bt, at, len, cont, asRest) {
+      const ch = exactChunks(len, at); if (!ch) return null;
+      return ch.map((d, k) => { const notes = asRest ? [] : (k === 0 && !cont ? JSON.parse(JSON.stringify(bt.notes)) : bt.notes.map(tieCopy).filter(Boolean)); const o = { d, dot: false, notes }; if (k === 0 && !cont && bt.chord) o.chord = bt.chord; return o; });
+    }
+    // garante que uma batida comece exatamente em "tick" (corta a que passa por ele); false se não der (tercinas)
+    function splitAt(tr, b, tick, tailRest) {
+      const bb = tr.bars[b], L = tline(bb), k = L.findIndex(x => x.a < tick - 0.5 && x.z > tick + 0.5); if (k < 0) return true;
+      const x = L[k]; if (x.bt.tup || x.bt.tn) return false;
+      const head = cutBeat(x.bt, x.a, tick - x.a, false, false), tail = cutBeat(x.bt, tick, x.z - tick, true, tailRest); if (!head || !tail) return false;
+      bb.splice(k, 1, ...head, ...tail); return true;
+    }
+    const samePos = (a, z) => a.m != null ? a.m === z.m : a.p != null ? a.p === z.p : a.s === z.s;
+    // substituir: o que estiver em [T, T+len) sai e entra a batida copiada; sobra de nota cortada vira pausa
+    function replaceSpan(tr, b, T, src, from) {
+      const len = ATS.tk(src), bb = tr.bars[b]; splitAt(tr, b, T, false);
+      if (!splitAt(tr, b, T + len, true)) {   // não deu para cortar (tercina atravessando): tira a batida e completa com pausa
+        const L = tline(bb), k = L.findIndex(x => x.a < T + len - 0.5 && x.z > T + len + 0.5); if (k >= 0) { const x = L[k]; bb.splice(k, 1, ...restsFor(x.z - (T + len), T + len)); }
+      }
+      const L = tline(bb), i0 = L.findIndex(x => x.a >= T - 0.5), rm = L.filter(x => x.a >= T - 0.5 && x.z <= T + len + 0.5).length;
+      const r = conv(from, tr, src.notes, bb), nb = Object.assign(fresh(src), { notes: r.notes });
+      bb.splice(i0 < 0 ? bb.length : i0, rm, nb);
+      const nx = bb[bb.indexOf(nb) + 1]; if (nx) nx.notes.forEach(n => { if (n.fx && n.fx.tie && !nb.notes.some(z => samePos(z, n))) delete n.fx.tie; });   // ligadura que vinha de nota apagada
+      return { fail: r.fail };
+    }
+    // combinar: as notas copiadas entram junto com as que já estão; nota na mesma corda: tenta outra corda livre, senão substitui só ela
+    function mergeSpan(tr, b, T, src, from) {
+      if (!src.notes.length) return {};
+      const len = ATS.tk(src), bb = tr.bars[b];
+      const end = tline(bb).reduce((m, x) => Math.max(m, x.z), 0); if (end < T + len - 0.5) bb.push(...restsFor(T + len - end, end));
+      const snapBar = JSON.stringify(bb);
+      if (!splitAt(tr, b, T, false) || !splitAt(tr, b, T + len, false)) { tr.bars[b] = JSON.parse(snapBar); return { tup: true }; }
+      const span = tline(tr.bars[b]).filter(x => x.a >= T - 0.5 && x.z <= T + len + 0.5).map(x => x.bt);
+      if ((src.tup || src.tn) && !(span.length === 1 && Math.abs(ATS.tk(span[0]) - len) < 0.5 && (span[0].tup || 0) === (src.tup || 0) && (span[0].tn || 0) === (src.tn || 0))) { tr.bars[b] = JSON.parse(snapBar); return { tup: true }; }
+      let fail = 0; const add = [];
+      const busy = () => ({ notes: span.flatMap(x => x.notes).concat(add) });
+      const dst = tr;
+      src.notes.map(n => ({ n, m: from.kind === 'drum' ? null : pitchOf(from, n) })).sort((a, z) => (z.m || 0) - (a.m || 0)).forEach(({ n, m }) => {
+        if (dst.kind === 'drum') { if (!span[0].notes.some(z => z.p === n.p) && !add.some(z => z.p === n.p)) add.push(fresh(n)); return; }
+        if (!dst.tuning) { if (m < 21 || m > 108) { fail++; return; } if (!add.some(z => z.m === m)) { span.forEach(x => { x.notes = x.notes.filter(z => z.m !== m); }); add.push({ m, fx: JSON.parse(JSON.stringify(n.fx || {})) }); } return; }
+        const pref = n.s != null && from.tuning && from.tuning.length === dst.tuning.length ? n.s : null;
+        let pos = place(dst, m, pref, busy(), null, tr.bars[b]);
+        if (!pos) { pos = place(dst, m, pref, { notes: add }, null, tr.bars[b]); if (pos) span.forEach(x => { x.notes = x.notes.filter(z => z.s !== pos.s); }); }   // nenhuma corda livre: substitui só a nota daquela corda
+        if (!pos) { fail++; return; }
+        const nn = Object.assign({ fx: JSON.parse(JSON.stringify(n.fx || {})) }, pos); add.push(nn);
+      });
+      span.forEach((x, k) => { const put = k === 0 ? add : add.map(tieCopy).filter(Boolean); x.notes = x.notes.concat(fresh(put)); });
+      return { fail };
     }
 
     /* ---------- transpor ---------- */
@@ -2053,7 +2132,7 @@
     $('selMode').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b) return; S.selMode = b.dataset.v; if (S.sel) { S.sel.anchor = null; S.sel.done = true; } render(); });
     ROOT.querySelectorAll('.undoB').forEach(b => { b.onclick = undo; }); ROOT.querySelectorAll('.redoB').forEach(b => { b.onclick = redo; });
     $('copyBtn').onclick = () => copySel(false); $('cutBtn').onclick = () => copySel(true);
-    $('pasteBtn').onclick = paste; $('paste2Btn').onclick = paste;
+    $('pasteBtn').onclick = () => paste('replace'); $('paste2Btn').onclick = () => paste('replace'); $('pasteMixBtn').onclick = () => paste('mix'); $('pasteMix2Btn').onclick = () => paste('mix');
     $('selDelBtn').onclick = () => { const L = selList(); if (!L.length) return; snap(); L.forEach(([b, i]) => { const bt = T().bars[b][i]; bt.notes = []; delete bt.chord; }); render(); toast('Trecho apagado'); };
     $('selClrBtn').onclick = () => { selClear(); render(); };
     $('trBtn').onclick = () => { if (!targets().length) return nope('Selecione um trecho com notas'); transposeSheet(); };
@@ -2085,7 +2164,8 @@
       if (id === 'tlLine') return T_('☰', 'Trilhas', 'Abre a lista de todos os instrumentos com os compassos cheios e vazios. Dá para ir até eles, editar, criar e mudar a ordem.');
       if (id === 'barBtn') return T_('▦', 'Compasso', 'Abre o menu do compasso onde está o cursor: adicionar compassos à esquerda ou à direita (escolha quantos), copiar, colar, limpar e excluir. Também abre tocando no número do compasso atual, lá em cima. Para pôr um compasso no fim, toque no <b>＋</b> roxo à direita do último compasso.');
       if (id === 'addHere') return T_('＋', 'Pôr nota', 'Põe uma nota onde está o cursor (casa 0 na tab, ou a nota da linha na partitura). Na tablatura, é só tocar outra casa para trocar.');
-      if (id === 'pasteBtn' || id === 'paste2Btn') return T_('⧉', 'Colar', 'Cola o trecho copiado a partir do cursor, inclusive em outra trilha. O colado já fica selecionado, pronto para transpor.');
+      if (id === 'pasteBtn' || id === 'paste2Btn') return T_('⧉', 'Colar (substituir)', 'Cola a partir do cursor ocupando o mesmo tempo do que foi copiado: o que estiver nesse espaço (pausas ou notas) é trocado; se não couber, continua no compasso seguinte. Funciona em outra trilha também. O colado já fica selecionado.');
+      if (id === 'pasteMixBtn' || id === 'pasteMix2Btn') return T_('⧉+', 'Colar combinando', 'Cola sem apagar o que já está: as notas copiadas entram junto (ex.: baixo + solo no violão). Corda ocupada: vai para outra corda livre com a mesma nota; se não houver, troca só a nota daquela corda. Ritmos diferentes viram notas ligadas (soa igual).');
       if (id === 'copyBtn') return T_('⧉', 'Copiar', 'Guarda o trecho selecionado para colar em outro lugar ou em outra trilha.');
       if (id === 'cutBtn') return T_('✂', 'Recortar', 'Copia o trecho e deixa ele vazio (pausas).');
       if (id === 'selDelBtn') return T_('⌫', 'Apagar trecho', 'Esvazia todas as batidas selecionadas.');

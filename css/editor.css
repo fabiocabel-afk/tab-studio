@@ -339,3 +339,6 @@
 #edm #keyChip { position: relative; overflow: visible; }
 #edm #keyChip.alt { box-shadow: inset 0 0 0 1.5px #FF9901; }
 #edm #keyChip[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; right: -4px; top: -7px; font-size: 8.5px; background: #642A90; color: #fff; border-radius: 6px; padding: 0 3px; line-height: 12px; }
+
+/* combinar */
+#edm #pasteMixBtn, #edm #pasteMix2Btn { border-color: #FF9901; }
