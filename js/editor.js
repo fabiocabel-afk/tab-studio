@@ -33,7 +33,7 @@
   function importScore(score) {
     const song = { title: score.title || '', subtitle: score.subTitle || '', artist: score.artist || '', album: score.album || '', words: score.words || '', music: score.music || '', copyright: score.copyright || '', tab: score.tab || '', instructions: score.instructions || '', notice: score.notices || '', tempo: Math.round(score.tempo || 120) };
     if (score.__ts && Array.isArray(score.__ts.keys) && score.__ts.keys.length) song.keys = score.__ts.keys.map(k => ({ root: +k.root || 0, scale: String(k.scale || 'Maior') }));   // tons da música (formato .tbs)
-    const tracks = [], keys = [], metas = [], tunings = [];
+    const tracks = [], keys = [], vkeys = [], metas = [], tunings = [];
     score.tracks.forEach((t, ti) => {
       const st = t.staves[0], kind = kindOfTrack(t), ns = st.tuning.length;
       const col = t.color && t.color.rgba ? t.color.rgba.slice(0, 7).toLowerCase() : '#8a4fc0';
@@ -41,8 +41,10 @@
       if (kind === 'gtr' || kind === 'bass') { tr.tuning = st.tuning.slice(); tr.clef = kind === 'bass' ? 'bass' : 'treble'; tr.shift = -(st.displayTranspositionPitch || 0); }
       if (kind === 'keys') { tr.shift = -(st.displayTranspositionPitch || 0); }
       let lowSum = 0, lowN = 0;
-      st.bars.forEach((bar, bi) => {
-        const v = bar.voices[0], out = []; let grace = [];
+      // uma voz de um compasso → batidas do editor (vozes 2–4 vazias viram [])
+      const convV = (v, vi) => {
+        const out = []; let grace = [];
+        if (vi > 0 && (!v || v.isEmpty || v.beats.every(be => be.isEmpty))) return out;
         (v ? v.beats : []).forEach((be, k) => {
           if (be.graceType) { grace.push(k); return; }
           const bt = { d: be.duration, dot: be.dots > 0, notes: [], _r: k };
@@ -70,30 +72,44 @@
           bt._k = rk(bt);
           out.push(bt);
         });
-        if (!out.length) out.push({ d: 1, dot: false, notes: [], _r: -1, _k: '' });
-        tr.bars.push(out);
-      });
+        return out;
+      };
+      st.bars.forEach(bar => { const out = convV(bar.voices[0], 0); if (!out.length) out.push({ d: 1, dot: false, notes: [], _r: -1, _k: '' }); tr.bars.push(out); });
+      // vozes 2, 3 e 4 (como no Guitar Pro): tr.vx[k] = compassos daquela voz ([] = voz vazia no compasso)
+      for (let k = 1; k <= 3; k++) { const arr = st.bars.map(bar => convV(bar.voices[k], k)); if (arr.some(bb => bb.length)) { tr.vx = tr.vx || [null, null, null, null]; tr.vx[k] = arr; } }
       if (kind === 'keys') tr.clef = (lowN && lowSum / lowN < 55) || (st.bars[0] && st.bars[0].clef === 3) ? 'bass' : 'treble';
       if (kind === 'drum') tr.clef = 'treble';
       tracks.push(tr);
       keys.push(tr.bars.map(b => JSON.stringify(b)));
+      vkeys.push([null, 1, 2, 3].map(k => k && tr.vx && tr.vx[k] ? tr.vx[k].map(b => JSON.stringify(vNorm(b))) : null));
       metas.push(JSON.stringify([tr.name, tr.color])); tunings.push(tr.tuning ? tr.tuning.join() : '');
     });
-    return { ts: score.__ts || null, song, songKey: JSON.stringify(song), tracks, keys, metas, tunings, nBars: score.masterBars.length, nTracks: score.tracks.length };
+    return { ts: score.__ts || null, song, songKey: JSON.stringify(song), tracks, keys, vkeys, metas, tunings, nBars: score.masterBars.length, nTracks: score.tracks.length };
   }
   // ficha sem o mapa de compassos (_bm: [compasso original ou -1, numerador, denominador, anacruse])
+  // voz 2–4 de um compasso: só pausas = voz vazia
+  function vNorm(bb) { return bb && bb.some(bt => bt.notes && bt.notes.length) ? bb : []; }
+  const vKeyOf = (t, k, bi) => JSON.stringify(vNorm(t.vx && t.vx[k] ? t.vx[k][bi] : null));
   function songKey(s) { const c = Object.assign({}, s); delete c._bm; return JSON.stringify(c); }
   function bmIdentity(S, IMP) { const bm = S.song._bm; return !bm || (bm.length === IMP.nBars && bm.every((x, i) => x[0] === i)); }
+  // com outra voz ativa no editor, t.bars é aquela voz e a voz 1 fica em t.vx[0]: aqui volta tudo ao lugar (sem mexer no editor)
+  function canon(S) {
+    const v = S.c && S.c.v; if (!v) return S.tracks;
+    return S.tracks.map(t => { if (!t.vx) return t; const vx = t.vx.slice(); vx[v] = t.bars; const bars = vx[0] || t.bars; vx[0] = null; return Object.assign({}, t, { bars, vx }); });
+  }
   function isDirty(S, IMP) {
+    S = Object.assign({}, S, { tracks: canon(S) });
     if (songKey(S.song) !== IMP.songKey) return true;
     if (!bmIdentity(S, IMP)) return true;
     if (S.tracks.length !== IMP.nTracks) return true;
     return S.tracks.some((t, ti) => { const o = t._ti; if (o !== ti) return true;
-      return JSON.stringify([t.name, t.color]) !== IMP.metas[o] || (t.tuning ? t.tuning.join() : '') !== IMP.tunings[o] || t.bars.length !== IMP.keys[o].length || t.bars.some((b, bi) => JSON.stringify(b) !== IMP.keys[o][bi]); });
+      return JSON.stringify([t.name, t.color]) !== IMP.metas[o] || (t.tuning ? t.tuning.join() : '') !== IMP.tunings[o] || t.bars.length !== IMP.keys[o].length || t.bars.some((b, bi) => JSON.stringify(b) !== IMP.keys[o][bi])
+        || [1, 2, 3].some(k => t.bars.some((_, bi) => vKeyOf(t, k, bi) !== (IMP.vkeys && IMP.vkeys[o] && IMP.vkeys[o][k] ? IMP.vkeys[o][k][bi] : '[]'))); });
   }
 
   /* ---------- modelo → cópia da partitura original ---------- */
   function writeBack(at, baseJson, IMP, S, settings) {
+    S = Object.assign({}, S, { tracks: canon(S) });
     const M = at.model, sc = M.JsonConverter.jsonToScore(baseJson, settings);
     // ficha
     const s = S.song, s0 = JSON.parse(IMP.songKey);
@@ -172,10 +188,15 @@
         st.stringTuning.tunings = nT.slice(); try { st.stringTuning.name = ''; } catch (e) { /* ok */ }
       }
       const ns = st.tuning.length;
-      tr.bars.forEach((mbar, bi) => {
-        const key = JSON.stringify(mbar), ob = bmap ? bmap[bi] : bi; if (!forceAll && ob != null && ob >= 0 && key === baseKeys[ob]) return;
+      const writeVoice = (mbar, bi, vi, baseK) => {
+        const ob = bmap ? bmap[bi] : bi, key = vi ? JSON.stringify(vNorm(mbar)) : JSON.stringify(mbar);
+        if (!forceAll && ob != null && ob >= 0 && key === (baseK ? baseK[ob] : (vi ? '[]' : null))) return;
         const bar = st.bars[bi]; if (!bar) return;
-        let voice = bar.voices[0]; if (!voice) { voice = new M.Voice(); bar.addVoice(voice); }
+        if (vi) {   // vozes 2–4: cria as que faltam; voz vazia = uma batida vazia (é assim no Guitar Pro)
+          if (!vNorm(mbar).length) { if (bar.voices[vi]) { const vv = bar.voices[vi]; vv.beats = []; const e = new M.Beat(); e.duration = M.Duration.Whole; e.isEmpty = true; vv.addBeat(e); } return; }
+          while (bar.voices.length <= vi) { const vv = new M.Voice(); const e = new M.Beat(); e.duration = M.Duration.Whole; e.isEmpty = true; vv.addBeat(e); bar.addVoice(vv); }
+        }
+        let voice = bar.voices[vi]; if (!voice) { voice = new M.Voice(); bar.addVoice(voice); }
         const old = voice.beats.slice(), used = new Set();
         const nb = [];
         mbar.forEach(bt => {
@@ -222,8 +243,12 @@
           nb.push(be);
         });
         voice.beats = []; nb.forEach(be => voice.addBeat(be));
-        if (!nb.length) { const e = new M.Beat(); e.duration = M.Duration.Whole; voice.addBeat(e); }
-      });
+        if (!nb.length) { const e = new M.Beat(); e.duration = M.Duration.Whole; if (vi) e.isEmpty = true; voice.addBeat(e); }
+      };
+      tr.bars.forEach((mbar, bi) => writeVoice(mbar, bi, 0, baseKeys));
+      for (let k = 1; k <= 3; k++) { const had = !isNewT && IMP.vkeys && IMP.vkeys[o] && IMP.vkeys[o][k]; if (!(tr.vx && tr.vx[k]) && !had) continue; tr.bars.forEach((_, bi) => writeVoice(tr.vx && tr.vx[k] ? (tr.vx[k][bi] || []) : [], bi, k, had || null)); }
+      // todas as barras da pauta com o mesmo número de vozes (o alphaTab e o Guitar Pro esperam assim)
+      { const mx = Math.max(1, ...st.bars.map(bar => bar.voices.length)); st.bars.forEach(bar => { while (bar.voices.length < mx) { const vv = new M.Voice(); const e = new M.Beat(); e.duration = M.Duration.Whole; e.isEmpty = true; vv.addBeat(e); bar.addVoice(vv); } }); }
     });
     // nova lista de trilhas (índices refeitos); ajustes "por trilha" da folha de estilo acompanham
     const ss = sc.stylesheet; ['perTrackChordDiagramsOnTop', 'perTrackDisplayTuning', 'perTrackMultiBarRest'].forEach(k => {
@@ -289,7 +314,7 @@
     const AC = new AbortController();
     const on = (t, ty, fn, o) => t.addEventListener(ty, fn, o === true ? { capture: true, signal: AC.signal } : Object.assign({}, o || {}, { signal: AC.signal }));
     const WRAP = document.createElement('div'); WRAP.id = 'edm';
-    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small><small class=\"lpb\" id=\"loopBadge\" hidden>🔁</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button><button id=\"pasteMixBtn\" hidden>Combinar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"pasteMix2Btn\">Combinar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
+    WRAP.innerHTML = "<div class=\"phone\" id=\"phone\">\n    <div class=\"top\">\n      <div class=\"row1\"><button class=\"ibx done\" id=\"doneBtn\">✓ Concluir</button><div class=\"song\" id=\"songLbl\"></div><button class=\"ib\" id=\"songBtn\">♫</button>\n        <div class=\"seg\" id=\"view\"><button data-v=\"tab\">Tab</button><button data-v=\"both\" class=\"on\">Ambas</button><button data-v=\"score\">Pauta</button></div></div>\n      <div class=\"row2\"><div class=\"tline\"><div class=\"tl-open\" id=\"tlLine\"><span class=\"tl-arrow\">▶</span><span class=\"tl-dot\"></span><span class=\"tl-name\"></span><span class=\"tl-bar\"></span></div><button class=\"vchip\" id=\"vChip\">V1</button><div class=\"tl-strip\" id=\"tlStrip\"></div></div></div>\n    </div>\n    <div class=\"sheetwrap\" id=\"sheetWrap\"><div class=\"sheet\" id=\"sheet\"><svg id=\"svg\"></svg><span class=\"focus-tag\" id=\"focusTag\"></span></div><div class=\"zbar\" id=\"zbar\" hidden><button class=\"zout\" id=\"zOut\" aria-label=\"Voltar ao tamanho normal\">1× Voltar</button></div></div><div class=\"holdbar\" id=\"holdBar\" hidden><span class=\"hl\">Segurar</span><button data-ha=\"minus\" aria-label=\"Segurar menos\">−</button><b id=\"holdLen\"></b><button data-ha=\"plus\" aria-label=\"Segurar mais\">＋</button><span class=\"hseg\"><button data-hm=\"one\">Esta nota</button><button data-hm=\"all\">Todas da batida</button></span><button data-ha=\"off\" id=\"holdOff\">Soltar</button></div>\n    <div class=\"ibar\" id=\"ibar\">\n      <div class=\"grp\" id=\"padMode\"><button data-v=\"notes\" class=\"on\" aria-label=\"Notas\">✎</button><button data-v=\"nav\" aria-label=\"Compasso e trilha\">⇅</button><button data-v=\"sel\" aria-label=\"Selecionar\">⬚</button></div>\n      <button class=\"ic play\" id=\"playBtn\" aria-label=\"Ouvir\">▶<small id=\"hearBadge\" hidden>todas</small><small class=\"lpb\" id=\"loopBadge\" hidden>🔁</small></button>\n      <button class=\"ic undoB\" id=\"undoBtn\" aria-label=\"Desfazer\">↶</button><button class=\"ic redoB\" id=\"redoBtn\" aria-label=\"Refazer\">↷</button>\n      <button class=\"ic\" id=\"delBtn\" aria-label=\"Apagar\">⌫</button>\n      <button class=\"chip\" id=\"keyChip\"></button>\n      <button class=\"ic nbeat\" id=\"nbBtn\" aria-label=\"Nova batida\">♪<b>+</b></button><button class=\"ic info\" id=\"infoBtn\" aria-label=\"Ajuda\">i</button>\n    </div>\n    <div class=\"ctrl\">\n      <div class=\"pad\" id=\"pad\">\n        <button class=\"blank\"></button><button data-d=\"up\">▲</button><button class=\"blank\"></button>\n        <button data-d=\"left\">◀</button><button class=\"c\" data-d=\"mid\" id=\"midBtn\"></button><button data-d=\"right\">▶</button>\n        <button class=\"blank\"></button><button data-d=\"down\">▼</button><button class=\"blank\"></button>\n      </div>\n      <div class=\"card\" id=\"actsEdit\">\n        <div class=\"c1\" id=\"cardHead\"></div>\n        <div class=\"c2\" id=\"cardMain\"></div>\n        <div class=\"c3\" id=\"cardTags\"></div><div class=\"cwarn\" id=\"cardWarn\" hidden></div>\n        <div class=\"c4\"><span id=\"padLbl\"></span></div>\n        <div class=\"c5\"><button id=\"addHere\">＋ Nota</button><button id=\"barBtn\">▦ Compasso</button><button id=\"pasteBtn\" hidden>Colar</button><button id=\"pasteMixBtn\" hidden>Combinar</button></div>\n      </div>\n      <div class=\"card\" id=\"actsSel\" hidden>\n        <div class=\"seg\" id=\"selMode\"><button data-v=\"range\" class=\"on\">Trecho</button><button data-v=\"jump\">Salteado</button></div>\n        <div class=\"c1\" id=\"selInfo\"></div>\n        <div class=\"sgrid\"><button id=\"copyBtn\">Copiar</button><button id=\"cutBtn\">Recortar</button><button id=\"paste2Btn\">Colar</button><button id=\"pasteMix2Btn\">Combinar</button><button id=\"selDelBtn\">Apagar</button><button id=\"trBtn\" class=\"hl\">Transpor…</button><button id=\"selClrBtn\">Limpar</button></div>\n      </div>\n    </div>\n    <div class=\"kbwrap\">\n    <div class=\"tabs\" id=\"tabs\"><button data-k=\"frets\"><b>#</b>Casas</button><button data-k=\"piano\"><b>𝄚</b>Piano</button><button data-k=\"drums\"><b>◎</b>Bateria</button><button data-k=\"chords\"><b>♬</b>Acordes</button><button data-k=\"rhythm\"><b>♩</b>Ritmo</button><button data-k=\"fx\"><b>〰</b>Efeitos</button></div>\n    <div class=\"kbd\" id=\"kbd\"></div>\n    </div>\n    <div class=\"tpback\" id=\"tpBack\" hidden></div>\n    <div class=\"tpanel\" id=\"tPanel\" hidden></div>\n    <div class=\"toast\" id=\"edToast\"></div>\n    <div class=\"tipbg\" id=\"tipBg\"><div class=\"tip\" id=\"tip\"></div></div>\n    <div class=\"sheetbg\" id=\"sheetbg\"><div class=\"bs\" id=\"bs\"></div></div>\n  </div>";
     (opts.mount || document.body).appendChild(WRAP);
     const ROOT = WRAP;
 
@@ -482,7 +507,7 @@
     const tk = bt => (3840 / bt.d) * (bt.dot ? (bt.dd === 2 ? 1.75 : 1.5) : 1) * (bt.tup ? 2 / 3 : bt.tn > 0 ? bt.td / bt.tn : 1);
     function timeSig(T) { if (!T) return [4, 4]; if (T % 960 === 0) return [T / 960, 4]; if (T % 480 === 0) return [T / 480, 8]; if (T % 240 === 0) return [T / 240, 16]; return [4, 4]; }
     // tracks: modelo da prévia; devolve { midi, barStart[], chans[] }
-    function build(tracks, tempo) {
+    function build(tracks, tempo, withV) {
       const A = window.alphaTab, M = A.model, set = new A.Settings();
       const score = new M.Score();
       const nb = Math.max(...tracks.map(t => t.bars.length));
@@ -505,8 +530,12 @@
         if (src.tuning) st.stringTuning.tunings = src.tuning.slice();
         const ns = src.tuning ? src.tuning.length : 0;
         for (let b = 0; b < nb; b++) {
-          const bar = new M.Bar(); st.addBar(bar); const v = new M.Voice(); bar.addVoice(v);
-          const beats = src.bars[b] || [{ d: 1, notes: [] }];
+          const bar = new M.Bar(); st.addBar(bar);
+          // todas as barras da pauta com o mesmo número de vozes (voz sem nada = uma batida vazia)
+          const vlist = [src.bars[b] || [{ d: 1, notes: [] }]];
+          if (withV && src.vx) for (let k = 1; k <= 3; k++) { if (!src.vx[k] || !src.vx[k].some(bb => bb && bb.some(x => x.notes.length))) continue; const vb = src.vx[k][b]; vlist.push(vb && vb.some(x => x.notes.length) ? vb : null); }
+          for (const beats of vlist) { const v = new M.Voice(); bar.addVoice(v);
+          if (!beats) { const e = new M.Beat(); e.duration = 1; e.isEmpty = true; v.addBeat(e); continue; }
           for (const bt of beats) {
             const be = new M.Beat(); be.duration = bt.d; be.dots = bt.dot ? 1 : 0;
             if (bt.tup) { be.tupletNumerator = 3; be.tupletDenominator = 2; } else if (bt.tn > 0) { be.tupletNumerator = bt.tn; be.tupletDenominator = bt.td; }
@@ -536,6 +565,7 @@
             if (tap) be.tap = true;
             v.addBeat(be);
           }
+          }
         }
       });
       score.finish(set);
@@ -553,7 +583,7 @@
     /* deixa o sintetizador com uma música (vazia) carregada: sem isso a primeira prévia de nota sai muda.
        A promessa só termina depois de carregada, para o ▶ não confundir com o carregamento dele. */
     // instrumentos (programa) e peças de bateria que uma lista de trilhas usa
-    function progKeys(trs) { const s = new Set(); trs.forEach(t => { if (t.kind === 'drum') t.bars.forEach(b => (b || []).forEach(bt => bt.notes.forEach(n => s.add('k' + n.p)))); else s.add('p' + (+t.prog || 0)); }); return s; }
+    function progKeys(trs) { const s = new Set(); trs.forEach(t => { if (t.kind === 'drum') [t.bars].concat((t.vx || []).filter(Boolean)).flat().forEach(b => (b || []).forEach(bt => bt.notes.forEach(n => s.add('k' + n.p)))); else s.add('p' + (+t.prog || 0)); }); return s; }
     function atWarm() {
       const sy = AT.synth; if (!sy || sy.isReadyForPlayback) return;
       if (AT.warmP) return AT.warmP;
@@ -583,10 +613,10 @@
         return true;
       } catch (e) { console.warn(e); return false; }
     }
-    function atKey() { const d = state(); return S.song.tempo + '|' + d.tracks.map(x => x.meta + ':' + x.ids.join('.')).join('|'); }
+    function atKey() { const d = state(); return S.song.tempo + '|v' + (S.c.v || 0) + '|' + d.tracks.map(x => x.meta + ':' + x.ids.join('.')).join('|'); }
     function playAT() {
       const sy = AT.synth, key = atKey();
-      if (AT.key !== key) { AT.cache = ATS.build(S.tracks, S.song.tempo || 120); AT.key = key; }
+      if (AT.key !== key) { AT.cache = ATS.build(canon(S), S.song.tempo || 120, true); AT.key = key; }
       const r = AT.cache, tr = T(), LP = loopRange(), b0 = LP ? LP.a : S.c.b, i0 = LP ? 0 : Math.min(S.c.i, tr.bars[b0].length - 1), start = (r.barStart[b0] || 0) + tr.bars[b0].slice(0, i0).reduce((a, bt) => a + ATS.tk(bt), 0);   // começa na batida do cursor
       // linha do tempo da trilha atual, em ticks, para o marcador mostarda
       const tl = []; for (let b = b0; b < tr.bars.length; b++) { let t = r.barStart[b]; tr.bars[b].forEach((bt, i) => { tl.push([t, b, i]); t += ATS.tk(bt); }); }
@@ -736,7 +766,7 @@
       return ws.map(w => { const x = 14 + (acc + w / 2) / tot * inner; acc += w; return x; });
     }
     const bendPts = b => b.notes.reduce((m, n) => { const q = bendOf(n); return q ? Math.max(m, q.length) : m; }, 0);   // batida com bend ganha espaço para a curva (mais pontos, mais espaço)
-    const barMin = bb => 30 + Math.max(4, bb.length) * 16 + bb.reduce((a, b) => a + (bendPts(b) ? 10 + bendPts(b) * 8 : 0), 0);   // largura mínima para as notas não encostarem
+    const barMin = bb => 30 + Math.max(4, nOnsets(bb)) * 16 + bb.reduce((a, b) => a + (bendPts(b) ? 10 + bendPts(b) * 8 : 0), 0);   // largura mínima para as notas não encostarem
     // janela contínua: 1, 2 ou 3 compassos, o que couber; anda um compasso por vez acompanhando o cursor
     function frame(tr, avail) {
       const fb = S.play ? S.play.b : S.c.b, room = W - PADL - 6;
@@ -782,7 +812,7 @@
         { let acc = 0, gs = -1, unit = 0; const yT = L.showScore ? L.scoreTop - 13 : L.tabTop - L.bx - 34;
           bb.forEach((bt, i) => { if (!bt.tup) { acc = 0; gs = -1; return; } const u = (1 / bt.d) * (bt.dot ? 1.5 : 1); if (gs < 0) { gs = i; unit = u; acc = 0; } acc += u;
             if (acc >= unit * 3 - 1e-6 || i === bb.length - 1 || !bb[i + 1].tup) { const xa = x0 + xs[gs] - 5, xb = x0 + xs[i] + 5; h += `<path class="tupl" d="M${xa} ${yT + 4}V${yT}H${xb}V${yT + 4}" fill="none" stroke="#6b5a86" stroke-width=".9"/><text x="${(xa + xb) / 2}" y="${yT - 1.5}" font-size="8.5" font-style="italic" font-weight="700" text-anchor="middle" fill="#6b5a86" stroke="#f7f4fb" stroke-width="3" paint-order="stroke">3</text>`; gs = -1; acc = 0; } }); }
-        const stems = [];
+        const stems = []; h += ghostBar(tr, g, L);
         bb.forEach((bt, i) => {
           const x = x0 + xs[i], cur = bi === S.c.b && i === S.c.i && !S.play, playing = S.play && S.play.b === bi && S.play.i === i;
           if (bt.wh) h += `<text class="whlab" x="${x}" y="${(L.showTab ? L.tabTop - L.bx - 34 : L.scoreTop - 24)}" font-size="8" text-anchor="middle" fill="#b0399a">alav. ${whLabel(bt.wh)}</text>`;
@@ -796,7 +826,7 @@
           if (playing) col(mus, 0.42, 'all', 'playcol');
           if (bt.chord) h += `<text class="chordname" x="${x}" y="${topY - 22}" font-size="10" font-weight="700" text-anchor="middle" fill="#642A90">${bt.chord}</text>`;
           if (L.showScore) {
-            if (!bt.notes.length) h += restGlyph(x, L.scoreTop + 4 * HS, bt.d);
+            if (!bt.notes.length) h += restGlyph(x, L.scoreTop + 4 * HS + (VDIR == null ? 0 : VDIR ? -8 : 8), bt.d);   // com outras vozes, a pausa sai do caminho
             else if (drumT) {
               for (const n of bt.notes) { const y = L.scoreBot - DRUMPOS[n.p] * HS; h += DRUMX[n.p] ? `<path d="M${x - 3.5} ${y - 3.5}l7 7M${x + 3.5} ${y - 3.5}l-7 7" stroke="${ink}" stroke-width="1.5"/>` : `<ellipse cx="${x}" cy="${y}" rx="4.3" ry="3.3" fill="${ink}" transform="rotate(-20 ${x} ${y})"/>`; if (n.p === 'crash') h += ledger(x, L.scoreBot, 12); }
               const ys = bt.notes.map(n => L.scoreBot - DRUMPOS[n.p] * HS); if (bt.d >= 2) stems.push({ i, x, minY: Math.min(...ys), maxY: Math.max(...ys), d: bt.d, drum: true });
@@ -832,6 +862,7 @@
         });
         h += drawStems(stems, bb, bi, L, ink);
       }
+      G.hh = []; h += holdMarks(tr, L);
       if (L.ot) L.ot.forEach((k, r) => {
         const t2 = S.tracks[k], yy = L.otTop + r * 15 + 7;
         h += `<g class="otrow" data-ot="${k}"><rect x="2" y="${yy - 6.5}" width="${W - 4}" height="13" rx="6.5" fill="${t2.color}" opacity=".1"/><circle cx="8" cy="${yy}" r="3.5" fill="${t2.color}"/><text x="14" y="${yy + 2.6}" font-size="7" font-weight="700" fill="#5b4d73">${esc((t2.name || '').slice(0, 2))}</text>`;
@@ -905,7 +936,7 @@
       let out = '';
       for (const gr of groups) {
         const tab = gr[0].tab, drum = gr[0].drum;
-        const up = tab ? false : drum ? true : gr.reduce((a, q) => a + (q.minY + q.maxY) / 2, 0) / gr.length > mid;
+        const up = tab ? false : drum ? (VDIR != null ? VDIR : true) : VDIR != null ? VDIR : gr.reduce((a, q) => a + (q.minY + q.maxY) / 2, 0) / gr.length > mid;
         const sx = q => tab ? q.x : up ? q.x + (drum ? 4 : 4.2) : q.x - 4.2;
         const from = q => tab ? rTop : up ? q.maxY : q.minY;
         const ideal = q => tab ? rTop + rLen : up ? q.minY - 24 : q.maxY + 24;
@@ -1054,6 +1085,7 @@
       if (S.play) stopPlay();
       const svg = $('svg'), r = svg.getBoundingClientRect(), k = W / r.width, x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k, L = layout(), tr = T();
           if (L.ot && y >= L.otTop - 2) { const k = L.ot[Math.floor((y - L.otTop) / 15)]; if (k != null) { goTrack(k); render(); return toast('Trilha: ' + T().name); } return; }
+      { const hh = (G.hh || []).find(q => Math.hypot(q.x - x, q.y - y) < 11); if (hh) return holdAct(hh.a); }
       if (G.plusX && x > G.plusX - 16) return addBarEnd();
       const g = G.bars.find(q => x < q.x0 + q.w) || G.bars[G.bars.length - 1]; if (!g) return; const bi = g.b;
       const xs = g.xs.map(v => v + g.x0); let best = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[best] - x)) best = i; });
@@ -1098,6 +1130,7 @@
       const ref = ts || BM()[Math.max(0, Math.min(at - 1, BM().length - 1))] || BM()[0] || [-1, 4, 4, 0];
       for (let k = 0; k < n; k++) BM().splice(at + k, 0, [-1, ref[1], ref[2], 0]);
       S.tracks.forEach(t => { for (let k = 0; k < n; k++) t.bars.splice(at + k, 0, restsFor(capOf(at + k))); });
+      S.tracks.forEach(t => { if (t.vx) t.vx.forEach((a, vk) => { if (a) for (let k = 0; k < n; k++) a.splice(at + k, 0, vk === 0 ? restsFor(capOf(at + k)) : []); }); });
       S.sel = null; S.win = null;
     }
     const occAny = b => S.tracks.filter(t => (t.bars[b] || []).some(bt => bt.notes.length));
@@ -1158,7 +1191,7 @@
       if (a === 'clear') { snap(); tr.bars[b] = restsFor(capOf(b)); S.c.i = 0; S.sel = null; closeBS(); syncCursorFromBeat(); render(); return toast('Compasso ' + (b + 1) + ' limpo em ' + tr.name); }
       if (a === 'delok') {
         if (tr.bars.length <= 1) { closeBS(); return nope('A música precisa de pelo menos um compasso — use Limpar compasso'); }
-        snap(); BM().splice(b, 1); S.tracks.forEach(t => t.bars.splice(b, 1)); S.sel = null; S.win = null;
+        snap(); BM().splice(b, 1); S.tracks.forEach(t => { t.bars.splice(b, 1); if (t.vx) t.vx.forEach(a => { if (a) a.splice(b, 1); }); }); S.sel = null; S.win = null;
         S.c.b = Math.min(b, tr.bars.length - 1); S.c.i = 0; closeBS(); syncCursorFromBeat(); render(); return toast('Compasso ' + (b + 1) + ' excluído de todas as trilhas');
       }
     }
@@ -1849,6 +1882,224 @@
     function kbOk(k) { const kind = T().kind; if (kind === 'drum') return k === 'drums' || k === 'rhythm'; if (k === 'drums') return false; if (k === 'frets') return kind === 'gtr' || kind === 'bass'; return true; }
     function kbWhy(k) { const kind = T().kind, nm = { frets: 'Casas', piano: 'Piano', drums: 'Bateria', chords: 'Acordes', fx: 'Efeitos' }[k]; return kind === 'drum' ? nm + ' não serve para a bateria' : k === 'drums' ? 'Bateria só na trilha de bateria' : nm + ' não serve para ' + T().name + ' (não tem casas)'; }
 
+    /* ---------- vozes ---------- */
+    const VC = ['#1d1729', '#d1344f', '#2e8b57', '#0164C9'], VN = ['Voz 1', 'Voz 2', 'Voz 3', 'Voz 4'];
+    const AV = () => S.c.v || 0;
+    let VDIR = null;
+    const hasNotes = a => !!a && a.some(bb => bb && bb.some(bt => bt.notes.length));
+    const vOn = t => !!t.vx && t.vx.some((a, k) => k !== AV() && hasNotes(a));
+    // compassos da voz k (vivos); cria a voz vazia se ainda não existe
+    function vBars(t, k) {
+      if (k === AV()) return t.bars;
+      if (!t.vx) t.vx = [null, null, null, null];
+      if (!t.vx[k]) t.vx[k] = t.bars.map(() => k === 0 ? [] : []);
+      return t.vx[k];
+    }
+    function cleanVx(t) {
+      if (!t.vx || AV() !== 0) return;
+      for (let k = 1; k <= 3; k++) if (t.vx[k] && !hasNotes(t.vx[k])) t.vx[k] = null;
+      if (t.vx.every(a => !a)) delete t.vx;
+    }
+    function setVoice(k, quiet) {
+      const v = AV(); if (k === v) return;
+      if (S.play) stopPlay();
+      const L0 = tline(T().bars[S.c.b] || []), tk0 = L0[S.c.i] ? L0[S.c.i].a : 0;
+      S.tracks.forEach(t => {
+        if (!t.vx) { if (!k) return; t.vx = [null, null, null, null]; }
+        const cur = t.bars, nb = t.vx[k];
+        t.vx[v] = cur; t.vx[k] = null;
+        t.bars = cur.map((_, b) => nb && nb[b] && nb[b].length ? nb[b] : restsFor(capOf(b)));
+      });
+      S.c.v = k;
+      S.tracks.forEach(cleanVx);
+      const L1 = tline(T().bars[S.c.b] || []), j = L1.findIndex(x => x.a <= tk0 + 0.5 && x.z > tk0 + 0.5);
+      S.c.i = j < 0 ? 0 : j; S.sel = null; if (S.padMode === 'sel') S.padMode = 'notes';
+      syncCursorFromBeat(); render();
+      if (!quiet) toast('Editando a ' + VN[k] + (k ? ' — as outras vozes aparecem coloridas, só para ver' : ''));
+    }
+    // posição das batidas quando há outras vozes: todos os começos (de todas as vozes) dividem o compasso
+    function voiceCtx(bb) {
+      for (const t of S.tracks) {
+        if (!t.vx) continue; const b = t.bars.indexOf(bb); if (b < 0) continue;
+        const o = []; for (let k = 0; k < 4; k++) { if (k === AV()) continue; const vb = t.vx[k] && t.vx[k][b]; if (vb && vb.some(bt => bt.notes.length)) o.push({ k, bb: vb }); }
+        return o.length ? { t, b, o } : null;
+      }
+      return null;
+    }
+    function vOnsets(bb, ctx) {
+      const s = new Set(); tline(bb).forEach(x => s.add(Math.round(x.a)));
+      ctx.o.forEach(q => tline(q.bb).forEach(x => { if (x.bt.notes.length && !x.bt.notes.every(n => n.fx && n.fx.tie)) s.add(Math.round(x.a)); }));
+      return [...s].sort((a, z) => a - z);
+    }
+    function nOnsets(bb) { const c = voiceCtx(bb); return c ? vOnsets(bb, c).length : bb.length; }
+    function mergedXs(bb, bw, ctx) {
+      const on = vOnsets(bb, ctx), end = Math.max(capOf(ctx.b), ...[bb].concat(ctx.o.map(q => q.bb)).map(a => tline(a).reduce((m, x) => Math.max(m, x.z), 0)));
+      const ws = on.map((a, k) => Math.max(0, ((on[k + 1] != null ? on[k + 1] : end) - a)) / 3840 + 0.06), tot = ws.reduce((a, b) => a + b, 0), inner = bw - 30; let acc = 0;
+      const X = new Map(); on.forEach((a, k) => { X.set(a, 14 + (acc + ws[k] / 2) / tot * inner); acc += ws[k]; });
+      return { X, on, end, xs: tline(bb).map(x => X.get(Math.round(x.a))) };
+    }
+    const _beatXs = beatXs;
+    beatXs = function (bb, bw) { const c = voiceCtx(bb); return c ? mergedXs(bb, bw, c).xs : _beatXs(bb, bw); };
+    // as outras vozes: coloridas, sem toque (para ver o encaixe)
+    function ghostBar(tr, g, L) {
+      const bb = tr.bars[g.b], ctx = voiceCtx(bb);
+      VDIR = vOn(tr) ? AV() % 2 === 0 : null;
+      if (!ctx) return '';
+      const MX = mergedXs(bb, g.w, ctx), X = t => g.x0 + (MX.X.has(Math.round(t)) ? MX.X.get(Math.round(t)) : g.w - 8);
+      const endX = t => { const nx = MX.on.find(k => k >= Math.round(t) - 0.5); return nx != null && Math.round(t) < MX.end - 0.5 ? g.x0 + MX.X.get(nx) - 8 : g.x0 + g.w - 6; };
+      let h = '';
+      ctx.o.forEach(q => {
+        const col = VC[q.k], up = q.k % 2 === 0;
+        h += `<g class="ghost gv${q.k + 1}" opacity="${q.k === 0 ? 0.5 : 0.92}">`;
+        tline(q.bb).forEach(x => {
+          const bt = x.bt; if (!bt.notes.length) return;
+          const xx = X(x.a), xe = endX(x.z);
+          if (L.showScore && tr.kind === 'drum') {
+            bt.notes.forEach(n => { const y = L.scoreBot - (DRUMPOS[n.p] || 4) * HS; h += `<ellipse class="vhead" cx="${xx}" cy="${y}" rx="4.1" ry="3.1" fill="${col}" transform="rotate(-20 ${xx} ${y})"/>`; });
+          } else if (L.showScore) {
+            const ref = REF[tr.clef]; let minY = 1e9, maxY = -1e9;
+            bt.notes.forEach(n => {
+              const m = pitchOf(tr, n), st = stepOf(tr, m), y = L.scoreBot - (st - ref) * HS; minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+              h += ledgers(xx, st, ref, L.scoreBot);
+              h += `<ellipse class="vhead" cx="${xx}" cy="${y}" rx="4.6" ry="3.4" fill="${bt.d <= 2 ? 'none' : col}" stroke="${col}" stroke-width="1.4" transform="rotate(-20 ${xx} ${y})"/>`;
+              if (accOf(m)) h += `<text x="${xx - 13}" y="${y + 4}" font-size="11" fill="${col}">♯</text>`;
+              if (bt.dot) h += `<circle cx="${xx + 8}" cy="${y}" r="1.4" fill="${col}"/>`;
+              if (n.fx && n.fx.tie) h += `<path class="vtie" d="M${xx - 22} ${y + (up ? -6 : 6)} q 9 ${up ? -6 : 6} 17 0" fill="none" stroke="${col}" stroke-width="1.2"/>`;
+            });
+            if (bt.d >= 2) { const sx = up ? xx + 4.2 : xx - 4.2, y0 = up ? maxY : minY, y1 = up ? minY - 24 : maxY + 24; h += `<line class="vstem" x1="${sx}" y1="${y0}" x2="${sx}" y2="${y1}" stroke="${col}"/>` + flags(sx, y1, bt.d, up ? 1 : -1).replace(/#1d1729/g, col); }
+          }
+          if (L.showTab) bt.notes.forEach(n => {
+            if (n.s == null) return; const y = L.tabTop + n.s * L.sgap, tie = n.fx && n.fx.tie;
+            const xs0 = tie ? xx - 14 : xx + 7; if (xe - xs0 > 3) h += `<line class="vsus" x1="${xs0}" x2="${xe}" y1="${y}" y2="${y}" stroke="${col}" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>`;
+            if (!tie) { const txt = n.fx && n.fx.dead ? 'x' : String(n.f), w = txt.length * 6 + 4; h += `<rect x="${xx - w / 2}" y="${y - 6}" width="${w}" height="12" rx="3" fill="#f7f4fb" stroke="${col}" stroke-width="1"/><text class="vnum" x="${xx}" y="${y + 4}" font-size="11" font-weight="700" text-anchor="middle" fill="${col}">${esc(txt)}</text>`; }
+          });
+        });
+        h += '</g>';
+      });
+      return h;
+    }
+    /* ---------- segurar nota (bordão): a nota vai para a voz 2 com a duração certa; a voz 2 completa com pausas ---------- */
+    function chainEnd(L2, k, n) { let e = L2[k].z; for (let q = k + 1; q < L2.length; q++) { if (Math.abs(L2[q].a - e) > 0.5) break; if (L2[q].bt.notes.some(o => o.fx && o.fx.tie && samePos(o, n))) e = L2[q].z; else break; } return e; }
+    function holdView() {
+      const tr = T(); if (AV() !== 0 || tr.kind === 'drum' || S.play || S.padMode !== 'notes') return null;
+      const b = S.c.b, i = S.c.i, bb = tr.bars[b]; if (!bb || !bb[i]) return null;
+      const L1 = tline(bb), a = L1[i].a, z = L1[i].z;
+      const v2 = (tr.vx && tr.vx[1] && tr.vx[1][b]) || [], L2 = tline(v2), k2 = L2.findIndex(x => Math.abs(x.a - a) < 0.5);
+      const held = k2 < 0 ? [] : L2[k2].bt.notes.filter(n => !(n.fx && n.fx.tie)).map(n => ({ n, where: 'v2', end: chainEnd(L2, k2, n) }));
+      const free = bb[i].notes.filter(n => !(n.fx && n.fx.tie)).map(n => ({ n, where: 'v1', end: z }));
+      const atCur = n => S.focus === 'tab' && n.s != null ? n.s === S.c.s : stepOf(tr, pitchOf(tr, n)) === S.c.step;
+      return { tr, b, i, a, z, L1, held, free, atCur };
+    }
+    function holdTargets(hv) {
+      if (S.holdAll) return hv.free.concat(hv.held);
+      const h = hv.held.find(t => hv.atCur(t.n)); if (h) return [h];
+      const f = hv.free.find(t => hv.atCur(t.n)); return f ? [f] : [];
+    }
+    function tidyV(bb) {
+      const out = []; let run = null;
+      tline(bb).forEach(x => { const r = !x.bt.notes.length && !x.bt.tup && !x.bt.tn && !x.bt.chord && !x.bt.wh;
+        if (r) { if (!run) run = { a: x.a, len: 0 }; run.len += x.z - x.a; } else { if (run) { out.push(...restsFor(run.len, run.a)); run = null; } out.push(x.bt); } });
+      if (run) out.push(...restsFor(run.len, run.a));
+      bb.splice(0, bb.length, ...out);
+    }
+    function removeChain(bb, a, n) {
+      const L = tline(bb), k = L.findIndex(x => Math.abs(x.a - a) < 0.5); if (k < 0) return;
+      L[k].bt.notes = L[k].bt.notes.filter(o => !(samePos(o, n) && !(o.fx && o.fx.tie))); let e = L[k].z;
+      for (let q = k + 1; q < L.length; q++) { if (Math.abs(L[q].a - e) > 0.5) break; const bt = L[q].bt, before = bt.notes.length; bt.notes = bt.notes.filter(o => !(o.fx && o.fx.tie && samePos(o, n))); if (bt.notes.length === before) break; e = L[q].z; }
+    }
+    function placeV2(P, b, a, e, notes) {
+      if (!splitAt(P, b, a, false) || !splitAt(P, b, e, false)) return false;
+      const ch = exactChunks(e - a, a); if (!ch) return false;
+      const bb = P.bars[b]; let span = tline(bb).filter(x => x.a >= a - 0.5 && x.z <= e + 0.5);
+      if (!span.length || span.some(x => x.bt.tup || x.bt.tn)) return false;
+      if (!span.some(x => x.bt.notes.length)) {
+        bb.splice(bb.indexOf(span[0].bt), span.length, ...ch.map((d, k) => ({ d, dot: false, notes: k ? notes.map(tieCopy).filter(Boolean) : JSON.parse(JSON.stringify(notes)) })));
+        return true;
+      }
+      let t = a; for (const d of ch) { t += 3840 / d; if (t < e - 0.5 && !splitAt(P, b, t, false)) return false; }
+      span = tline(bb).filter(x => x.a >= a - 0.5 && x.z <= e + 0.5);
+      span.forEach((x, k) => { const put = k ? notes.map(tieCopy).filter(Boolean) : notes;
+        put.forEach(nn => { x.bt.notes = x.bt.notes.filter(o => !(samePos(o, nn) || (o.s != null && nn.s != null && o.s === nn.s))); x.bt.notes.push(JSON.parse(JSON.stringify(nn))); }); });
+      return true;
+    }
+    function applyHold(hv, tg, ne) {
+      const tr = hv.tr, b = hv.b, i = hv.i, a = hv.a, z = hv.z;
+      const save = JSON.stringify([tr.bars[b], tr.vx && tr.vx[1] ? tr.vx[1][b] : null]), hadVx = !!tr.vx, had1 = !!(tr.vx && tr.vx[1]);
+      snap();
+      const bb1 = tr.bars[b], v2 = vBars(tr, 1);
+      if (!v2[b] || !v2[b].length) v2[b] = restsFor(capOf(b));
+      const notes = tg.map(t => { const n = JSON.parse(JSON.stringify(t.n)); if (n.fx) delete n.fx.tie; return n; });
+      tg.forEach(t => { if (t.where === 'v1') bb1[i].notes = bb1[i].notes.filter(n => n !== t.n); else removeChain(v2[b], a, t.n); });
+      if (ne > z + 0.5) tline(bb1).forEach(x => { if (x.a >= z - 0.5 && x.a < ne - 0.5) x.bt.notes = x.bt.notes.filter(n => !(n.fx && n.fx.tie && notes.some(m => samePos(m, n)))); });
+      let ok = true;
+      if (ne <= z + 0.5) notes.forEach(n => { if (!bb1[i].notes.some(o => samePos(o, n))) bb1[i].notes.push(n); });
+      else ok = placeV2({ bars: v2 }, b, a, ne, notes);
+      if (!ok) {
+        const r = JSON.parse(save); tr.bars[b] = r[0];
+        if (!hadVx) delete tr.vx; else if (!had1) tr.vx[1] = null; else tr.vx[1][b] = r[1];
+        S.hist.pop(); return false;
+      }
+      tidyV(v2[b]); if (!v2[b].some(bt => bt.notes.length)) v2[b] = [];
+      cleanVx(tr);
+      return true;
+    }
+    // duração em "tempos" do compasso (em 6/8, 9/8, 12/8 o tempo é a semínima pontuada)
+    function tempoTxt(t, b) { const m = BM()[b] || [-1, 4, 4], u = m[2] === 8 && m[1] % 3 === 0 && m[1] > 3 ? 1440 : 3840 / m[2], x = t / u, q = Math.round(x * 4) / 4;
+      if (Math.abs(x - q) > 0.01) { const e = Math.round(t / 480); return e + (e > 1 ? ' colcheias' : ' colcheia'); }
+      const w = Math.floor(q), f = q - w, fr = { 0.25: '¼', 0.5: '½', 0.75: '¾' }[f] || '';
+      return (w ? w + (fr ? ' e ' + fr : '') : fr || '0') + (q > 1 ? ' tempos' : ' tempo'); }
+    function holdAct(act) {
+      const hv = holdView(); if (!hv) return;
+      if (act === 'all' || act === 'one') { S.holdAll = act === 'all';
+        if (S.holdAll && hv.held.length) { const ne = Math.max(...hv.held.map(t => t.end)); if (hv.free.length || hv.held.some(t => t.end !== ne)) { if (!applyHold(hv, hv.free.concat(hv.held), ne)) return nope('Não deu: tem tercina/quiáltera nesse trecho'); } }
+        render(); return toast(S.holdAll ? 'Segurar vale para todas as notas da batida' : 'Segurar vale só para a nota do cursor'); }
+      const tg = holdTargets(hv); if (!tg.length) return nope('Ponha o cursor numa nota');
+      const cur = Math.max(...tg.map(t => t.end));
+      let ne;
+      if (act === 'plus') { const k = hv.L1.find(x => x.a >= cur - 0.5); if (!k) return nope('Já vai até o fim do compasso'); ne = k.z; }
+      else if (act === 'minus') { const ks = hv.L1.filter(x => x.z < cur - 0.5 && x.z >= hv.z - 0.5); ne = ks.length ? ks[ks.length - 1].z : hv.z; }
+      else ne = hv.z;
+      if (ne <= hv.z + 0.5 && tg.every(t => t.where === 'v1')) return;
+      if (!applyHold(hv, tg, ne)) return nope('Não deu: tem tercina/quiáltera nesse trecho da voz 2');
+      syncCursorFromBeat(); render();
+      toast(ne > hv.z + 0.5 ? 'Segurando ' + tempoTxt(ne - hv.a, hv.b) + (tg.length > 1 ? ` (${tg.length} notas)` : '') + ' — fica na voz 2' : 'Nota solta: voltou para a voz 1');
+    }
+    // bolinha no canto da nota do cursor (toque = segurar); nota segurada: ＋ e −
+    function holdMarks(tr, L) {
+      const bar0 = $('holdBar'), was = bar0.hidden, h = holdMarks0(tr, L);
+      if (bar0.hidden !== was) requestAnimationFrame(() => render());   // a barra mudou a altura da folha: desenha de novo no tamanho certo
+      return h;
+    }
+    function holdMarks0(tr, L) {
+      const hv = holdView(); $('holdBar').hidden = true; if (!hv) return '';
+      const g = G.bars.find(q => q.b === hv.b); if (!g || g.xs[hv.i] == null) return '';
+      const x = g.x0 + g.xs[hv.i], ref = REF[tr.clef];
+      const yOf = n => S.focus === 'tab' && L.showTab && n.s != null ? L.tabTop + n.s * L.sgap : L.showScore ? L.scoreBot - (stepOf(tr, pitchOf(tr, n)) - ref) * HS : null;
+      const tg = holdTargets(hv); if (!tg.length) return '';
+      let h = '';
+      tg.forEach(t => {
+        const y = yOf(t.n); if (y == null) return;
+        if (t.where === 'v1') { G.hh.push({ x: x + 10, y: y - 8, a: 'plus' }); h += `<g class="hdot"><circle cx="${x + 10}" cy="${y - 8}" r="6" fill="transparent"/><circle cx="${x + 10}" cy="${y - 8}" r="2.6" fill="#FF9901" stroke="#fff" stroke-width=".8"/></g>`; }
+        else {
+          G.hh.push({ x: x + 11, y: y - 10, a: 'plus' }, { x: x + 11, y: y + 10, a: 'minus' });
+          h += `<g class="hplus"><circle cx="${x + 11}" cy="${y - 10}" r="6" fill="${VC[1]}"/><path d="M${x + 8} ${y - 10}h6M${x + 11} ${y - 13}v6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></g>`;
+          h += `<g class="hminus"><circle cx="${x + 11}" cy="${y + 10}" r="6" fill="#fff" stroke="${VC[1]}" stroke-width="1.3"/><path d="M${x + 8} ${y + 10}h6" stroke="${VC[1]}" stroke-width="1.6" stroke-linecap="round"/></g>`;
+        }
+      });
+      if (hv.held.length || S.holdAll) {
+        const bar = $('holdBar'), mx = hv.held.length ? Math.max(...hv.held.map(t => t.end)) : hv.z;
+        bar.hidden = false;
+        $('holdLen').textContent = hv.held.length ? tempoTxt(mx - hv.a, hv.b) : '—';
+        bar.querySelectorAll('[data-hm]').forEach(b => b.classList.toggle('on', (b.dataset.hm === 'all') === !!S.holdAll));
+        $('holdOff').disabled = !hv.held.length;
+      }
+      return h;
+    }
+    function vChipUpd() {
+      const c = $('vChip'), k = AV(); if (!c) return;
+      const any = S.tracks.some(t => t.vx && t.vx.some((a, j) => j !== k && hasNotes(a)));
+      c.textContent = 'V' + (k + 1); c.style.borderColor = VC[k] === '#1d1729' ? '' : VC[k]; c.style.color = k ? VC[k] : ''; c.classList.toggle('has', any || k > 0);
+    }
     /* ---------- cartão: o que está no cursor ---------- */
     const DRN = Object.fromEntries(DRUMS);
     function renderCard() {
@@ -1875,7 +2126,7 @@
         if (bt.chord) tags.splice(1, 0, `<i>acorde ${bt.chord}</i>`);
       }
       $('cardHead').textContent = head; $('cardMain').textContent = main; $('cardTags').innerHTML = tags.join('');
-      $('addHere').hidden = S.padMode === 'nav';
+      $('addHere').hidden = S.padMode === 'nav'; vChipUpd();
       const is = S.padMode !== 'sel' ? barIssue(tr, S.c.b) : null, cw = $('cardWarn'); cw.hidden = !is;
       if (is) cw.innerHTML = `<span style="color:${issueCol(is)}">Compasso ${S.c.b + 1}: ${issueTxt(is)}</span><button data-fix="1">${is.kind === 'short' ? 'Completar com pausas' : is.kind === 'over' ? 'Levar a sobra para o próximo' : 'Completar a tercina'}</button>`;
     }
@@ -2019,7 +2270,7 @@
       t._tmode = 'sound';
       let fail = 0; const keepT = Object.assign({}, t, { tuning: old });
       t.tuning = tun.slice();
-      t.bars.forEach(bb => bb.forEach(bt => {
+      [t.bars].concat((t.vx || []).filter(Boolean)).flat().forEach(bb => (bb || []).forEach(bt => {
         const ns = bt.notes.map(n => ({ n, m: pitchOf(keepT, n) })).sort((a, z) => z.m - a.m); bt.notes = [];
         ns.forEach(({ n, m }) => { const pos = place(t, m, n.s < tun.length ? n.s : null, bt, null, bb); if (!pos) { fail++; return; } delete n.s; delete n.f; Object.assign(n, pos); bt.notes.push(n); });
       }));
@@ -2139,6 +2390,8 @@
     $('view').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || !stringed()) return; S.view = b.dataset.v; S.focus = S.view === 'score' ? 'score' : 'tab'; render(); });
     $('playBtn').addEventListener('contextmenu', e => e.preventDefault());
     $('keyChip').onclick = keySheet; $('infoBtn').onclick = helpSheet;
+    $('vChip').onclick = () => setVoice((AV() + 1) % 4);
+    $('holdBar').addEventListener('click', e => { const b = e.target.closest('[data-ha],[data-hm]'); if (!b) return; holdAct(b.dataset.ha || b.dataset.hm); });
     /* ---------- segurar meio segundo em qualquer botão = explicação; toque normal = funciona ---------- */
     function tipFor(el) {
       const d = el.dataset, id = el.id, pm = S.padMode;
@@ -2148,6 +2401,7 @@
       if (id === 'undoBtn') return T_('↶', 'Desfazer', `Volta a última mudança. O número mostra quantos passos dá para voltar (agora: <b>${S.hist.length}</b>), até o começo da edição.`);
       if (id === 'redoBtn') return T_('↷', 'Refazer', `Refaz o que você desfez (agora: <b>${S.redo.length}</b>). Se você fizer uma mudança nova, o refazer é zerado.`);
       if (id === 'delBtn') return T_('⌫', 'Apagar', 'Apaga a nota do cursor. Se não tiver nota na corda do cursor, esvazia a batida inteira (vira pausa).');
+      if (id === 'vChip') return T_('V', 'Vozes (como no Guitar Pro)', `Agora: <b>${VN[AV()]}</b>. Cada pauta tem até 4 vozes, cada uma com o seu ritmo e pausas — ex.: o baixo (bordão) segurando enquanto a melodia anda. Toque para trocar: V1 → V2 → V3 → V4. A voz que você edita fica normal; as outras aparecem coloridas (<b style="color:#d1344f">V2</b>, <b style="color:#2e8b57">V3</b>, <b style="color:#0164C9">V4</b>). Hastes: V1/V3 para cima, V2/V4 para baixo. Atalho: na voz 1, toque na bolinha laranja ao lado da nota para segurá-la (vai para a voz 2 sozinha).`);
       if (id === 'keyChip') return T_('♯', 'Tom e escala', `Agora: <b>${NAMES[S.root]} · ${S.scale}</b>${(S.song.keys || []).length > 1 ? ' (' + (S.keyAct === 0 ? 'tom principal' : (S.keyAct + 1) + 'º tom') + ' de ' + S.song.keys.length + ')' : ''}. Colore as teclas (laranja = tônica, roxo = escala, apagado = fora) e guia o mover e o transpor "no tom".`);
       if (id === 'nbBtn') return T_('♪+', 'Nova batida', 'Cria a batida seguinte, logo depois da do cursor, com a mesma duração, e leva o cursor para ela — é só tocar a casa (ou a tecla) em seguida. As pausas do fim do compasso se ajustam sozinhas.');
       if (id === 'infoBtn') return T_('i', 'Ajuda', 'Mostra a lista de todos os ícones. Dica: segure qualquer botão para ver só a explicação dele.');
@@ -2180,6 +2434,7 @@
       if (d.act === 'rest') return T_('𝄽', 'Pausa', 'Esvazia a batida: silêncio com a mesma duração.');
       if (d.act === 'addbeat') return T_('＋', 'Nova batida', 'Cria uma batida logo depois do cursor, com a mesma duração.');
       if (d.act === 'delbeat') return T_('－', 'Apagar batida', 'Tira a batida do cursor (ou as selecionadas) do compasso. As batidas seguintes andam para a esquerda e o fim do compasso é completado com pausa.');
+      if (el.closest('#holdBar')) return T_('＋', 'Segurar nota (bordão)', 'Como no violão quando o dedo fica no baixo enquanto a melodia anda. <b>＋</b> segura a nota até a próxima batida; <b>−</b> encurta; <b>Soltar</b> devolve a nota para onde estava. <b>Esta nota</b> = só a do cursor; <b>Todas da batida</b> = todas as notas que começam ali seguram juntas. Por baixo, o app põe a nota na <b>voz 2</b> com a duração certa e completa com pausas — o Guitar Pro lê igualzinho.');
       return null;
     }
     tipFor.base = k => ({ frets: { icon: '#', title: 'Casas', text: 'Aparece em guitarra e baixo.' }, piano: { icon: '𝄚', title: 'Piano', text: 'Aparece nos instrumentos com notas.' }, drums: { icon: '◎', title: 'Bateria', text: 'Aparece na trilha de bateria.' }, chords: { icon: '♬', title: 'Acordes', text: 'Aparece nos instrumentos com notas.' }, rhythm: { icon: '♩', title: 'Ritmo', text: '' }, fx: { icon: '〰', title: 'Efeitos', text: 'Aparece nos instrumentos com notas.' } }[k]);

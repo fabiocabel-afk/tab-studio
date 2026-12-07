@@ -387,3 +387,17 @@ html[data-theme="light"] #edm .toast { background: #ffffff; color: #1d1729; box-
 html[data-theme="light"] #edm .tipbg { background: #1d172955; }
 html[data-theme="light"] #edm .hint b[style*="ffd9a0"], html[data-theme="light"] #edm p b[style*="ffd9a0"] { color: #b86a00 !important; }
 html[data-theme="light"] #edm .hint b[style*="d9c6f5"], html[data-theme="light"] #edm p b[style*="d9c6f5"] { color: #642A90 !important; }
+
+/* ===== v2.44: vozes ===== */
+#edm .vchip { flex: none; height: 28px; min-width: 34px; padding: 0 7px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--panel2); color: var(--mute); font-weight: 800; font-size: 12.5px; }
+#edm .vchip.has { border-color: #8a4fc0; color: var(--txt); }
+#edm .holdbar { flex: none; margin: 4px 8px 0; display: flex; align-items: center; gap: 3px; background: #fff5f7; border: 1px solid #e3c2cb; border-radius: 10px; padding: 3px 4px; font-size: 10.5px; color: #5b4d73; white-space: nowrap; overflow: hidden; }
+#edm .holdbar[hidden] { display: none; }
+#edm .holdbar .hl { font-weight: 800; color: #d1344f; }
+#edm .holdbar button { border: 1px solid #e3c2cb; background: #fff; color: #5b4d73; border-radius: 7px; padding: 3px 5px; font-size: 10.5px; font-weight: 700; }
+#edm .holdbar button[data-ha="plus"], #edm .holdbar button[data-ha="minus"] { min-width: 26px; font-size: 14px; padding: 0 4px; color: #d1344f; }
+#edm .holdbar button:disabled { opacity: .4; }
+#edm .holdbar b { min-width: 44px; text-align: center; color: #1d1729; }
+#edm .holdbar .hseg { display: inline-flex; border: 1px solid #e3c2cb; border-radius: 8px; overflow: hidden; margin-left: auto; }
+#edm .holdbar .hseg button { border: 0; border-radius: 0; font-weight: 600; }
+#edm .holdbar .hseg button.on { background: #fde3ea; color: #a3243f; }
