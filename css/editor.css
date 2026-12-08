@@ -401,3 +401,16 @@ html[data-theme="light"] #edm .hint b[style*="d9c6f5"], html[data-theme="light"]
 #edm .holdbar .hseg { display: inline-flex; border: 1px solid #e3c2cb; border-radius: 8px; overflow: hidden; margin-left: auto; }
 #edm .holdbar .hseg button { border: 0; border-radius: 0; font-weight: 600; }
 #edm .holdbar .hseg button.on { background: #fde3ea; color: #a3243f; }
+
+/* ===== v2.45: desfazer tudo + sair da edição ===== */
+#edm #tip .tipall { background: #3a2160; border-color: var(--pri2); margin: 8px 0 2px; }
+#edm #tip .tipall small { font-weight: 500; opacity: .85; }
+#edm .fins { display: flex; flex-direction: column; gap: 7px; margin: 4px 0 10px; }
+#edm .fin { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); color: var(--txt); }
+#edm .fin b { font-size: 14px; }
+#edm .fin small { font-size: 11.5px; color: var(--mute); }
+#edm .fin.fpri { border-color: var(--pri); background: color-mix(in srgb, var(--pri) 18%, var(--panel2)); }
+#edm .row3 .fpri { background: var(--pri); border-color: var(--pri); color: #fff; font-weight: 600; }
+#edm .row3 .fdanger { background: #c0392b; border-color: #c0392b; color: #fff; font-weight: 600; }
+#edm .finl { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--mute); margin: 6px 0 12px; }
+#edm .finl input { font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--txt); }

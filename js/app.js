@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.44.0';
+  const APP_VERSION = '2.45.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -531,6 +531,7 @@
     S.undo = []; S.redo = []; S.undoChg = []; S.redoChg = []; S.mix = {}; S.clip = null;
     S.chg = { key: 0, edited: false }; S.keySkip = new Set(); S.srcName = ''; S.origId = null; S.origKept = false;
     S.dirty = !!opts.dirty;
+    S.pendRes = null; S.newKey = null;   // edição retomada / código de música nova: valem só para a música aberta
     S.tracks = [firstStringed(score)];
     // ajustes guardados (repertório): trilhas mostradas, a principal e o mixer
     const okT = i => Number.isInteger(i) && i >= 0 && i < score.tracks.length;
@@ -803,6 +804,7 @@
     if (!loadBytes(bytes, name, opts)) return false;
     clearDraft();
     const sc = S.score, token = ++recSeq;
+    if (!(extra && extra.noPendOffer)) setTimeout(() => offerPend(sc), 700);
     const stored = await addRecent(bytes, name);
     if (!stored && S.score === sc) S.recId = null;   // sem espaço: não há onde guardar ajustes
     let done = false;
@@ -1616,9 +1618,99 @@
   /* ---------- editor para celular (modo edição) ----------
      A partitura é editada numa cópia leve; ao concluir, só os compassos alterados voltam para a música
      (tudo o que o editor não mexe fica como estava). Vira um passo só no Desfazer da tela principal. */
-  function openMEdit() {
+  /* ---------------- edições guardadas para continuar depois ("Continuar mais tarde" ao sair da edição) ----------------
+     A versão salva da música não muda; a edição fica guardada inteira (pend:<chave>) e é oferecida ao abrir a música,
+     ao entrar na edição e na tela inicial. Chave = o arquivo salvo da música (ou um código, para música nova ainda não salva). */
+  async function getPends() { try { return (await Store.get('pends')) || []; } catch (e) { return []; } }
+  async function getPend(key) {
+    if (!key || !(await getPends()).some(x => x.key === key)) return null;
+    try { const p = await Store.get('pend:' + key); return p && p.json ? p : null; } catch (e) { return null; }
+  }
+  const pendKeyNow = () => (S.pendRes && S.pendRes.key) || curFileId() || S.newKey || null;
+  async function putPend(json) {
+    const key = pendKeyNow() || (S.newKey = 'new-' + Date.now().toString(36));
+    const sc = S.score || {};
+    const meta = { key, name: S.fileName || sc.title || 'Sem título', title: sc.title || '', artist: sc.artist || '', time: Date.now(), baseId: curFileId() };
+    await Store.set('pend:' + key, Object.assign({ json, v: APP_VERSION }, meta));
+    await Store.set('pends', [meta].concat((await getPends()).filter(x => x.key !== key)));
+    showPends();
+  }
+  async function delPend(key) {
+    if (!key) return;
+    try { await Store.del('pend:' + key); } catch (e) { /* já não estava */ }
+    try { await Store.set('pends', (await getPends()).filter(x => x.key !== key)); } catch (e) { /* segue */ }
+    showPends();
+  }
+  // retoma: a música aberta (versão salva) vira a edição guardada; "base" volta se a pessoa descartar ou deixar para depois de novo
+  function resumePend(p) {
+    let sc; try { sc = Ops.restore(p.json, api.settings); } catch (e) { showMsg('Não foi possível continuar', 'A edição guardada não pôde ser lida: ' + esc(e.message || e)); return false; }
+    const r = { key: p.key, base: Ops.snapshot(S.score), wasDirty: S.dirty, chg: Object.assign({}, S.chg) };
+    if (!commit(() => sc, { silent: true })) return false;
+    S.pendRes = r; updateTitle();
+    return true;
+  }
+  function revertPend() {
+    const r = S.pendRes; if (!r) return; S.pendRes = null;
+    let sc; try { sc = Ops.restore(r.base, api.settings); } catch (e) { return; }
+    commit(() => sc, { silent: true });
+    S.undo.splice(-2); S.undoChg.splice(-2); S.redo = []; S.redoChg = [];
+    S.dirty = r.wasDirty; S.chg = r.chg; updateTitle(); updateDisk();
+    if (!S.dirty) clearDraft();
+  }
+  const pendWhen = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  // tela inicial: lista das edições para continuar
+  async function showPends() {
+    const box = $('pendBox'); if (!box) return;
+    const list = await getPends();
+    if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+    box.innerHTML = '<b>Edições para continuar</b><div class="muted" style="margin-bottom:4px">Você saiu da edição com "Continuar mais tarde". A versão salva de cada música não mudou.</div>' +
+      list.map(m => '<div class="pend-it"><div class="pend-t"><b>' + esc(m.title || m.name) + '</b><span class="muted">' + esc(m.artist ? m.artist + ' · ' : '') + pendWhen(m.time) + '</span></div>' +
+        '<button class="btn primary sm" data-pgo="' + esc(m.key) + '">Continuar</button><button class="btn sm" data-pdel="' + esc(m.key) + '">Apagar</button></div>').join('');
+    box.hidden = false;
+  }
+  $('pendBox').addEventListener('click', async e => {
+    const go = e.target.closest('[data-pgo]'), del = e.target.closest('[data-pdel]');
+    if (del) { if (await confirmDlg('Apagar edição guardada', 'Apagar esta edição que estava guardada para continuar depois? A versão salva da música não muda. Isso não pode ser desfeito.', 'Apagar')) await delPend(del.dataset.pdel); return; }
+    if (!go) return;
+    const p = await getPend(go.dataset.pgo); if (!p) { toast('Essa edição não está mais guardada', 'err'); showPends(); return; }
+    if (!(await confirmLeave())) return;
+    let bytes = null; if (p.baseId) { try { bytes = await Store.get('file:' + p.baseId); } catch (e) { bytes = null; } }
+    if (bytes && await openAsRecent(bytes, p.name, { noPendOffer: true })) { if (resumePend(p)) openMEdit({ noPend: true }); return; }
+    // música nova (nunca salva) ou arquivo que já não está guardado: a edição abre como música ainda não salva
+    try { const sc = Ops.restore(p.json, api.settings); setScore(sc, { name: p.name, dirty: true }); S.newKey = p.key.startsWith('new-') ? p.key : null; await delPend(p.key); updateTitle(); openMEdit({ noPend: true }); }
+    catch (err) { showMsg('Não foi possível continuar', esc(err.message || err)); }
+  });
+  // ao abrir uma música que tem edição guardada: oferece continuar
+  async function offerPend(sc) {
+    const p = await getPend(pendKeyNow()); if (!p || S.score !== sc || S.pendRes || (window.TabEditor && TabEditor.current())) return;
+    const v = await showMsg('Edição para continuar', 'Esta música tem uma edição que você deixou para <b>continuar mais tarde</b> (' + pendWhen(p.time) + '). A versão salva não mudou.',
+      [{ label: 'Agora não', value: 'no' }, { label: 'Continuar a edição', value: 'go', primary: true }]);
+    if (v === 'go' && S.score === sc && resumePend(p)) openMEdit({ noPend: true });
+  }
+  // "Salvar como nova": a música vira outra (nome novo); a versão salva de antes fica como estava
+  async function saveAsNew(name) {
+    name = String(name || '').trim() || (baseName() + ' (2)');
+    if (Rep && S.rep) Rep.leaving();
+    if (S.score) S.score.title = name;
+    S.fileName = name; S.rep = null; S.recId = null; S.repBase = null; S.curBytes = null; S.origId = null; S.origKept = true; S.newKey = null;
+    if (Rep && Rep.updateBar) { try { Rep.updateBar(); } catch (e) { /* segue */ } }
+    return saveGp({ quiet: true });
+  }
+  async function openMEdit(o) {
     if (!S.score) { toast('Abra ou crie uma música primeiro'); return; }
     if (!window.TabEditor || window.__legacyEditor) { toggleEdit(true); return; } // __legacyEditor: só testes automáticos antigos
+    if (window.TabEditor && TabEditor.current()) return;
+    if (!S.pendRes && !(o && o.noPend)) {
+      const p = await getPend(pendKeyNow());
+      if (p) {
+        const v = await showMsg('Edição para continuar', 'Você deixou uma edição desta música para <b>continuar mais tarde</b> (' + pendWhen(p.time) + ').<br><br><b>Continuar de onde parei</b>: abre a edição guardada.<br><b>Começar da versão salva</b>: edita a versão salva (a guardada continua lá, para depois).',
+          [{ label: 'Começar da versão salva', value: 'saved' }, { label: 'Continuar de onde parei', value: 'go', primary: true }]);
+        if (v === 'go') { if (!resumePend(p)) return; } else if (v !== 'saved') return;
+      }
+    }
+    let names = new Set();
+    try { names = new Set([...(await getMine()), ...(await getRecent())].map(x => String(x.name || '').replace(/\.[^.]+$/, ''))); } catch (e) { /* sem lista */ }
+    const newName = () => { const b = baseName().replace(/\s*\((?:\d+|original)\)\s*$/i, ''); let k = 2; while (names.has(b + ' (' + k + ')')) k++; return b + ' (' + k + ')'; };
     if (S.test) { endKeyTest(); toast('Teste de tom encerrado para editar (a música está no tom original)'); }
     if (S.edit) toggleEdit(false);
     try { api.stop(); } catch (e) { /* parado */ }
@@ -1630,14 +1722,38 @@
       at, settings: api.settings, baseJson, stage: 2, track: S.primary || 0,
       mkPlayer: () => { if (!(api.uiFacade && api.uiFacade.createWorkerPlayer)) return null; EQ.tagEditor = Date.now(); return api.uiFacade.createWorkerPlayer(); }, keyFifths: (S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0,
       sfUrl: new URL('soundfont/sonivox.sf3', location.href).href,
-      onDone: sc => {
+      extraDirty: () => !!S.pendRes, newName,
+      // ao sair da edição a pessoa escolhe: salvar (substitui), salvar como nova, continuar mais tarde ou descartar
+      onDone: async (sc, mode, name) => {
         document.body.classList.remove('medit');
-        // concluir guarda a música no app (Minhas edições + recentes): o trabalho não fica só no rascunho
+        mode = mode || 'save';
+        const res = S.pendRes;
+        if (mode === 'none') { render(); refreshTrackUI(); return; }
+        if (mode === 'later') {
+          const json = sc ? Ops.snapshot(sc) : (res ? Ops.snapshot(S.score) : null);
+          try { if (json) await putPend(json); }
+          catch (e) { if (sc) apply(sc); S.pendRes = null; showMsg('Não foi possível guardar', 'A edição <b>não</b> pôde ser guardada para depois (sem espaço no aparelho?). Ela ficou aberta na música, sem salvar — salve agora para não perder: ' + esc(e.message || e)); return; }
+          if (res) revertPend(); else { render(); refreshTrackUI(); if (!S.dirty) clearDraft(); }
+          toast('Edição guardada para continuar mais tarde — a versão salva não mudou', 'ok', 4000);
+          return;
+        }
+        if (mode === 'discard') {
+          if (res) { await delPend(res.key); revertPend(); } else { render(); refreshTrackUI(); if (!S.dirty) clearDraft(); }
+          toast('Alterações descartadas');
+          return;
+        }
         const changed = !!(sc && apply(sc));
         if (!changed) { render(); refreshTrackUI(); }
-        if (changed || S.dirty) saveGp({ quiet: true });
+        if (res) { S.pendRes = null; await delPend(res.key); }
+        if (mode === 'saveNew') await saveAsNew(name); else await saveGp({ quiet: true });
       },
-      onSave: async sc => { if (apply(sc)) await saveGp(); },
+      onSave: async sc => {
+        const changed = !!(sc && apply(sc));
+        if (!changed && !S.pendRes && !S.dirty) return true;
+        const ok = await saveGp();
+        if (ok && S.pendRes) { const k = S.pendRes.key; S.pendRes = null; await delPend(k); }
+        return ok;
+      },
       onDraft: sc => { try { Store.set('draft', { json: Ops.snapshot(sc), name: S.fileName, time: Date.now(), v: APP_VERSION }).catch(() => { /* sem espaço */ }); } catch (e) { /* sem IndexedDB */ } }
     });
   }
@@ -3162,6 +3278,7 @@
   $('btnRepAdd').onclick = () => Rep.addCurrent();
 
   checkDraft();
+  showPends();
 
   // ganchos para testes automatizados
   window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,

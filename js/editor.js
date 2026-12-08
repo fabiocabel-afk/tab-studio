@@ -732,6 +732,9 @@
     let snap = function () { const d = state(); S.hist.push(d); lastD = d; if (S.hist.length > HISTORY) S.hist.shift(); S.redo = []; };
     function restore(d) { S.tracks = d.tracks.map(x => Object.assign(JSON.parse(STR[x.meta]), { bars: x.ids.map(id => JSON.parse(STR[id])) })); S.c = JSON.parse(d.c); S.song = JSON.parse(STR[d.song]); lastD = d; if (S.c.t >= S.tracks.length) S.c.t = 0; S.move = false; }
     function undo() { if (S.play) stopPlay(); if (!S.hist.length) return toast('Nada para desfazer'); S.redo.push(state()); restore(S.hist.pop()); render(); }
+    // tudo de uma vez: cada passo continua no outro lado (o ↷ / ↶ desfaz o atalho, passo a passo ou tudo)
+    function undoAll() { if (S.play) stopPlay(); const n = S.hist.length; if (!n) return toast('Nada para desfazer'); let cur = state(); while (S.hist.length) { S.redo.push(cur); cur = S.hist.pop(); } restore(cur); render(); toast(n + (n === 1 ? ' passo desfeito' : ' passos desfeitos') + ' — o ↷ refaz'); }
+    function redoAll() { if (S.play) stopPlay(); const n = S.redo.length; if (!n) return toast('Nada para refazer'); let cur = state(); while (S.redo.length) { S.hist.push(cur); cur = S.redo.pop(); } restore(cur); render(); toast(n + (n === 1 ? ' passo refeito' : ' passos refeitos')); }
     function redo() { if (S.play) stopPlay(); if (!S.redo.length) return toast('Nada para refazer'); S.hist.push(state()); restore(S.redo.pop()); render(); }
 
     let tt = 0;
@@ -2398,8 +2401,8 @@
       const T_ = (icon, title, text, extra) => ({ icon, title, text, extra });
       if (el.closest('#padMode')) return { notes: T_('✎', 'Modo Notas', 'A cruz anda de nota em nota (◀▶) e de corda ou linha em linha (▲▼). O botão do meio liga o <b>mover</b>: a nota do cursor passa a andar junto com as setas.'), nav: T_('⇅', 'Modo Compasso e trilha', 'A cruz troca de compasso (◀▶) e de instrumento (▲▼). O botão do meio abre a edição da trilha (nome, cor, afinação).'), sel: T_('⬚', 'Modo Selecionar', 'Toque no começo e no fim de um trecho (ou em batidas soltas, no modo Salteado). Depois dá para copiar, colar, apagar, transpor ou dar um efeito em tudo de uma vez.') }[d.v];
       if (id === 'playBtn') return T_(S.play ? '■' : '▶', S.play ? 'Tocando' : 'Ouvir', (S.play ? 'Toque para parar: o cursor fica na nota onde a música parou, pronto para editar.' : 'Toca a partir da nota do cursor, com o marcador amarelo andando. Ao parar, o cursor fica onde a música parou.') + '<br>Escolha o que tocar (muda na hora, mesmo tocando):', 'hear');
-      if (id === 'undoBtn') return T_('↶', 'Desfazer', `Volta a última mudança. O número mostra quantos passos dá para voltar (agora: <b>${S.hist.length}</b>), até o começo da edição.`);
-      if (id === 'redoBtn') return T_('↷', 'Refazer', `Refaz o que você desfez (agora: <b>${S.redo.length}</b>). Se você fizer uma mudança nova, o refazer é zerado.`);
+      if (id === 'undoBtn') return T_('↶', 'Desfazer', `Volta a última mudança. O número mostra quantos passos dá para voltar (agora: <b>${S.hist.length}</b>), até o começo da edição.`, 'undo');
+      if (id === 'redoBtn') return T_('↷', 'Refazer', `Refaz o que você desfez (agora: <b>${S.redo.length}</b>). Se você fizer uma mudança nova, o refazer é zerado.`, 'redo');
       if (id === 'delBtn') return T_('⌫', 'Apagar', 'Apaga a nota do cursor. Se não tiver nota na corda do cursor, esvazia a batida inteira (vira pausa).');
       if (id === 'vChip') return T_('V', 'Vozes (como no Guitar Pro)', `Agora: <b>${VN[AV()]}</b>. Cada pauta tem até 4 vozes, cada uma com o seu ritmo e pausas — ex.: o baixo (bordão) segurando enquanto a melodia anda. Toque para trocar: V1 → V2 → V3 → V4. A voz que você edita fica normal; as outras aparecem coloridas (<b style="color:#d1344f">V2</b>, <b style="color:#2e8b57">V3</b>, <b style="color:#0164C9">V4</b>). Hastes: V1/V3 para cima, V2/V4 para baixo. Atalho: na voz 1, toque na bolinha laranja ao lado da nota para segurá-la (vai para a voz 2 sozinha).`);
       if (id === 'keyChip') return T_('♯', 'Tom e escala', `Agora: <b>${NAMES[S.root]} · ${S.scale}</b>${(S.song.keys || []).length > 1 ? ' (' + (S.keyAct === 0 ? 'tom principal' : (S.keyAct + 1) + 'º tom') + ' de ' + S.song.keys.length + ')' : ''}. Colore as teclas (laranja = tônica, roxo = escala, apagado = fora) e guia o mover e o transpor "no tom".`);
@@ -2445,7 +2448,9 @@
         (t.extra === 'hear' && ((S.play ? S.play.b : S.c.b) > 0 || (S.play ? S.play.i : S.c.i) > 0) ? `<button class="ok" id="tipStart" style="background:#3a2160;border-color:var(--pri2);margin:8px 0 2px">⏮ Voltar ao início da música</button>` : '') +
         (t.extra === 'hear' ? loopHtml() : '') +
         (t.extra === 'hear' ? `<div class="seg" id="tipHear"><button data-v="one" class="${S.hear === 'one' ? 'on' : ''}">Só esta trilha</button><button data-v="all" class="${S.hear === 'all' ? 'on' : ''}">Todas as trilhas</button></div>` : '') +
-        '<button class="ok" id="tipOk">Entendi</button>';
+        (t.extra === 'undo' && S.hist.length > 1 ? `<button class="ok tipall" id="tipUndoAll">↶ Desfazer tudo <small>(${S.hist.length} passos, volta ao início desta edição)</small></button>` : '') +
+          (t.extra === 'redo' && S.redo.length > 1 ? `<button class="ok tipall" id="tipRedoAll">↷ Refazer tudo <small>(${S.redo.length} passos)</small></button>` : '') +
+          '<button class="ok" id="tipOk">Entendi</button>';
       tipBg.classList.add('show'); if (navigator.vibrate) navigator.vibrate(15);
     }
     const closeTip = () => { tipBg.classList.remove('show'); try { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) { /* ok */ } };
@@ -2454,6 +2459,7 @@
       if (h) { tipBg.querySelectorAll('#tipHear button').forEach(x => x.classList.toggle('on', x === h)); setHear(h.dataset.v); return; }
       if (e.target.closest('#tipLoop')) return loopToggle();
       if (e.target.id === 'tipStart') { closeTip(); return fromStart(); }
+      { const ua = e.target.closest('#tipUndoAll,#tipRedoAll'); if (ua) { closeTip(); return ua.id === 'tipUndoAll' ? undoAll() : redoAll(); } }
       if (e.target.id === 'tipOk' || e.target === tipBg) closeTip();
     });
     tipBg.addEventListener('change', e => {
@@ -2509,24 +2515,56 @@
     // ---------- concluir / salvar / rascunho ----------
     function changed() { return S.hist.length > 0 || isDirty(S, IMP); }
     function result() { return writeBack(opts.at, opts.baseJson, IMP, S, opts.settings); }
+    const sigNow = () => { try { return JSON.stringify([canon(S), S.song]); } catch (e) { return String(Math.random()); } };
+    const editDirty = () => isDirty(S, IMP) && sigNow() !== S.savedSig;   // depois de "Salvar" dentro da edição, só conta o que mudou de lá para cá
     function finish(force) {
       if (S.play) stopPlay();
-      if (force !== true && newIssues().length) return issuesSheet();
-      let sc = null;
-      if (isDirty(S, IMP)) { try { sc = result(); } catch (e) { console.error(e); toast('Não consegui aplicar: ' + (e.message || e)); return; } }
-      close(); if (opts.onDone) opts.onDone(sc);
+      if (force === true) return finishAs(S.finMode || 'save', S.finName, true);
+      if (bg.classList.contains('show') && $('bs').querySelector('[data-fin]')) return closeBS();   // "voltar" com a pergunta aberta: fecha a pergunta
+      const dirty = editDirty() || !!(opts.extraDirty && opts.extraDirty());
+      if (!dirty) { close(); if (opts.onDone) opts.onDone(null, 'none'); return; }
+      if (window.__autoSave) return finishAs('save');   // só testes automáticos antigos
+      finSheet();
     }
+    function finishAs(mode, name, forced) {
+      if (S.play) stopPlay();
+      if ((mode === 'save' || mode === 'saveNew') && !forced && newIssues().length) { S.finMode = mode; S.finName = name; return issuesSheet(); }
+      let sc = null;
+      if (mode !== 'discard' && isDirty(S, IMP)) { try { sc = result(); } catch (e) { console.error(e); toast('Não consegui aplicar: ' + (e.message || e)); return; } }
+      close(); if (opts.onDone) opts.onDone(sc, mode, name);
+    }
+    function finSheet(step) {
+      const n = S.hist.length, ext = !!(opts.extraDirty && opts.extraDirty());
+      const what = n ? `<b>${n} ${n === 1 ? 'mudança' : 'mudanças'}</b> nesta edição` + (ext ? ' (e a edição guardada que você retomou)' : '') : 'a edição guardada que você retomou';
+      if (step === 'discard') return openBS(`<h3>Descartar as alterações?</h3><p class="hint" style="margin-top:0">Você vai perder ${what}. A música volta a ser a última versão salva. <b>Isso não dá para desfazer.</b></p><div class="row3"><button data-fin="back">Voltar</button><button data-fin="discardok" class="fdanger">Descartar</button></div>`);
+      if (step === 'new') return openBS(`<h3>Salvar como nova música</h3><p class="hint" style="margin-top:0">A versão salva de antes continua igual. Esta vira <b>outra música</b> (em Minhas edições), para você comparar ou mostrar as duas.</p><label class="finl">Nome da nova versão<input id="finName" maxlength="80" autocomplete="off" value="${esc(opts.newName ? opts.newName() : 'Nova versão')}"></label><div class="row3"><button data-fin="back">Voltar</button><button data-fin="saveNewOk" class="fpri">Salvar como nova</button></div>`);
+      openBS(`<h3>Sair da edição</h3><p class="hint" style="margin-top:0">Você tem ${what}. O que fazer com elas?</p><div class="fins">` +
+        `<button data-fin="save" class="fin fpri"><b>✓ Salvar</b><small>Substitui a versão salva desta música</small></button>` +
+        `<button data-fin="new" class="fin"><b>⧉ Salvar como nova</b><small>Vira outra música; a de antes continua igual</small></button>` +
+        `<button data-fin="later" class="fin"><b>↻ Continuar mais tarde</b><small>Não salva agora: a edição fica guardada e você continua quando quiser</small></button>` +
+        `<button data-fin="discard" class="fin"><b>✕ Descartar alterações</b><small>Volta para a última versão salva</small></button>` +
+        `</div><div class="row3"><button data-fin="cancel" style="flex:1;width:100%;grid-column:1/-1">Continuar editando</button></div>`);
+    }
+    $('bs').addEventListener('click', e => {
+      const b = e.target.closest('[data-fin]'); if (!b) return; const f = b.dataset.fin;
+      if (f === 'cancel') return closeBS();
+      if (f === 'back') return finSheet();
+      if (f === 'discard' || f === 'new') { finSheet(f); if (f === 'new') setTimeout(() => { const i = $('finName'); if (i) { i.focus(); i.select(); } }, 60); return; }
+      if (f === 'saveNewOk') { const nm = ($('finName').value || '').trim(); if (!nm) return toast('Dê um nome para a nova versão'); closeBS(); return finishAs('saveNew', nm); }
+      if (f === 'discardok') { closeBS(); return finishAs('discard'); }
+      closeBS(); finishAs(f);
+    });
     async function saveNow() {
       if (S.play) stopPlay();
       let sc; try { sc = result(); } catch (e) { console.error(e); toast('Não consegui preparar para salvar: ' + (e.message || e)); return; }
-      if (opts.onSave) await opts.onSave(sc);
+      if (opts.onSave) { const ok = await opts.onSave(sc); if (ok !== false) S.savedSig = sigNow(); }
     }
     $('doneBtn').onclick = () => finish();
     let draftT = 0; const draftLater = () => { clearTimeout(draftT); draftT = setTimeout(() => { if (opts.onDraft && isDirty(S, IMP)) { try { opts.onDraft(result()); } catch (e) { console.warn('rascunho', e); } } }, 8000); };
     on(document, 'visibilitychange', () => { if (document.hidden && opts.onDraft && isDirty(S, IMP)) { try { opts.onDraft(result()); } catch (e) { /* segue */ } } });
     const _snap = snap; snap = function () { _snap(); draftLater(); };
     function close() { clearTimeout(draftT); if (S.play) stopPlay(); AT.posFn = null; AT.onFinish = null; AC.abort(); WRAP.remove(); OPEN.cur = null; }
-    const handle = { S: () => S, G: () => ({ G, W }), api: { play, stopPlay, undo, redo, buildEvents, AT, atLoad, ATS, render, finish, saveNow, result, changed: () => isDirty(S, IMP), close } };
+    const handle = { S: () => S, G: () => ({ G, W }), api: { play, stopPlay, undo, redo, undoAll, redoAll, finishAs, buildEvents, AT, atLoad, ATS, render, finish, saveNow, result, changed: () => isDirty(S, IMP), close } };
     OPEN.cur = handle;
     return handle;
 
