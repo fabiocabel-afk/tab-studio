@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.46.0';
+  const APP_VERSION = '2.47.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -732,6 +732,13 @@
       for (const d of drop) if (d.id !== id && d.settings) { kept[d.id] = d.settings; kch = true; }
       if (kch) await putKept(kept);
       await Store.set('recent', keep.slice(0, RECENT_MAX));
+      // quem sai dos recentes só pelo limite continua em "Músicas" (a biblioteca): nenhuma música salva some sozinha
+      const over = keep.slice(RECENT_MAX).filter(d => d.id !== id);
+      if (over.length) {
+        const lib = await getLib(), lh = new Set(lib.map(x => x.id));
+        const add = over.filter(d => !lh.has(d.id)).map(d => ({ id: d.id, name: d.name, title: d.title || '', artist: d.artist || '', size: d.size || 0, time: d.time || 0 }));
+        if (add.length) await Store.set('lib', lib.concat(add));
+      }
       for (const d of drop) if (d.id !== id) await gcFile(d.id);
       updateRecentButton();
       return true;
@@ -871,8 +878,9 @@
     const inRecent = (await getRecent()).some(x => x.id === id);
     const inFav = (await getFavs()).some(x => x.id === id);
     const inMine = (await getMine()).some(x => x.id === id);
+    const inLib = (await getLib()).some(x => x.id === id);
     const inRep = Rep ? await Rep.usesFile(id) : true; // na dúvida, não apaga
-    if (!inRecent && !inFav && !inMine && !inRep) await Store.del('file:' + id);
+    if (!inRecent && !inFav && !inMine && !inLib && !inRep) await Store.del('file:' + id);
   }
   /* ---------------- minhas edições: as músicas que a pessoa salvou no app (criadas ou editadas)
      Lista própria: sair dos recentes não apaga nada daqui. Cada música é uma "obra": salvar de novo atualiza a mesma linha. */
@@ -906,11 +914,106 @@
     const w = [];
     if ((await getRecent()).some(x => x.id === id)) w.push('recentes');
     if ((await getFavs()).some(x => x.id === id)) w.push('favoritos');
+    if ((await getLib()).some(x => x.id === id)) w.push('músicas importadas');
     if (Rep && await Rep.usesFile(id)) w.push('repertórios');
     return w;
   }
   async function removeMine(id) { await Store.set('mine', (await getMine()).filter(x => x.id !== id)); await gcFile(id); }
-  async function updateRecentButton() { const n = (await getRecent()).length; $('wRecent').innerHTML = icon('clock') + '<span>Recentes' + (n ? ' (' + n + ')' : '') + '</span>'; }
+  /* ---------------- Músicas: todas as músicas guardadas no app, cada uma uma vez só ----------------
+     O arquivo fica guardado UMA vez ('file:<id>'; o id vem do próprio conteúdo). Recentes, favoritos, minhas edições,
+     repertórios e 'lib' (músicas importadas para a biblioteca) só apontam para ele; aqui juntamos tudo pelo id. */
+  async function getLib() { try { return (await Store.get('lib')) || []; } catch (e) { return []; } }
+  async function allSongs() {
+    const [rec, fav, mine, lib, reps] = await Promise.all([getRecent(), getFavs(), getMine(), getLib(), Rep ? Rep.list() : []]);
+    const map = new Map();
+    const put = (m, id, where) => {
+      if (!id) return;
+      let e = map.get(id);
+      if (!e) { e = { id, name: m.name || 'musica', title: m.title || '', artist: m.artist || '', size: m.size || 0, time: m.time || 0, where: [] }; map.set(id, e); }
+      else {
+        if ((m.time || 0) > e.time) { e.time = m.time; if (m.name) e.name = m.name; }
+        if (!e.title && m.title) e.title = m.title; if (!e.artist && m.artist) e.artist = m.artist; if (!e.size && m.size) e.size = m.size;
+      }
+      if (!e.where.includes(where)) e.where.push(where);
+    };
+    rec.forEach(m => put(m, m.id, 'recent')); fav.forEach(m => put(m, m.id, 'fav')); mine.forEach(m => put(m, m.id, 'mine')); lib.forEach(m => put(m, m.id, 'lib'));
+    reps.forEach(r => (r.items || []).forEach(it => put({ name: it.name, title: it.title, artist: it.artist, size: it.size, time: r.updated || r.created || 0 }, it.fid, 'rep')));
+    return [...map.values()];
+  }
+  async function openSong(id) {
+    const m = (await allSongs()).find(x => x.id === id); if (!m) return;
+    if (!(await confirmLeave())) return;
+    let bytes = null; try { bytes = await Store.get('file:' + id); } catch (e) { bytes = null; }
+    if (!bytes) { toast('Esse arquivo não está mais guardado no aparelho', 'err'); return; }
+    await openAsRecent(bytes, m.name);
+  }
+  // tira a música do app: recentes, favoritos, minhas edições e biblioteca (os repertórios não mudam)
+  async function removeSong(id) {
+    await Store.set('lib', (await getLib()).filter(x => x.id !== id));
+    if ((await getRecent()).some(x => x.id === id)) await removeRecent(id);
+    const fav = await getFavs(); if (fav.some(x => x.id === id)) { await Store.set('favs', fav.filter(x => x.id !== id)); await loadFavIds(); }
+    const mine = await getMine(); if (mine.some(x => x.id === id)) await Store.set('mine', mine.filter(x => x.id !== id));
+    await gcFile(id); updateRecentButton();
+  }
+  /* importar muitas músicas de uma vez (vários arquivos ou uma pasta inteira). Música que já está no app
+     (em qualquer lista) não é guardada de novo; arquivo que não é música ou não abre fica de fora (com aviso). */
+  const SONG_EXT = /\.(tbs|gp|gp3|gp4|gp5|gpx|musicxml|mxl|xml|capx)$/i;
+  async function importSongs(files, onProg, stop) {
+    const all = [...files], list = all.filter(f => SONG_EXT.test(f.name));
+    const res = { total: list.length, added: 0, had: 0, bad: [], other: all.length - list.length, stopped: false, full: false };
+    const have = new Set((await allSongs()).map(m => m.id));
+    let batch = [];
+    const flush = async () => { if (!batch.length) return; await Store.set('lib', batch.concat(await getLib())); batch = []; };
+    for (let i = 0; i < list.length; i++) {
+      if (stop && stop()) { res.stopped = true; break; }
+      const f = list[i]; if (onProg) onProg(i, list.length, f.name);
+      let b; try { b = await readFileBytes(f); } catch (e) { res.bad.push(f.name); continue; }
+      if (!b || !b.length || b.length > RECENT_MAX_BYTES) { res.bad.push(f.name); continue; }
+      const id = hashBytes(b);
+      if (have.has(id)) { res.had++; continue; }
+      let sc = null; try { sc = parseScore(b); } catch (e) { sc = null; }
+      if (!sc || !sc.tracks || !sc.tracks.length) { res.bad.push(f.name); continue; }
+      try { await Store.set('file:' + id, b); }
+      catch (e) { res.full = true; break; }
+      batch.push({ id, name: f.name, title: sc.title || '', artist: sc.artist || '', size: b.length, time: Date.now() - i }); have.add(id); res.added++;
+      if (batch.length >= 25) { try { await flush(); } catch (e) { res.full = true; break; } }
+      await new Promise(r => setTimeout(r, 0));   // deixa a tela respirar
+    }
+    try { await flush(); }
+    catch (e) { res.full = true; for (const m of batch) { res.added--; try { await Store.del('file:' + m.id); } catch (x) { /* segue */ } } }
+    if (onProg) onProg(list.length, list.length, '');
+    updateRecentButton();
+    return res;
+  }
+  /* armazenamento: quanto o app ocupa x um limite recomendado (até aí o app segue leve: listas abrem rápido e o backup tem tamanho razoável) */
+  const STORE_REC = 250 * 1048576;
+  async function storageInfo() {
+    const songs = await allSongs();
+    const songBytes = songs.reduce((a, m) => a + (m.size || 0), 0);
+    let usage = null, quota = null;
+    try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); usage = e.usage; quota = e.quota; } } catch (e) { /* sem estimativa */ }
+    const total = Math.max(usage || 0, songBytes);
+    return { songs: songs.length, songBytes, other: Math.max(0, total - songBytes), total, quota, rec: STORE_REC, exact: usage != null };
+  }
+  const fmtBig = n => n >= 1073741824 ? (n / 1073741824).toFixed(1).replace('.', ',') + ' GB' : fmtSize(n);
+  async function storageHtml(mini) {
+    const s = await storageInfo(), pct = s.total / s.rec * 100;
+    const wS = Math.min(100, s.songBytes / s.rec * 100), wO = Math.min(100 - wS, s.other / s.rec * 100);
+    const lvl = pct >= 100 ? 'over' : pct >= 80 ? 'hi' : 'ok';
+    const hint = pct >= 100 ? 'Passou do recomendado: o app continua funcionando, mas listas e backups ficam mais pesados. Faça um backup e tire músicas que não usa.'
+      : pct >= 80 ? 'Perto do recomendado: bom momento para um backup e uma limpeza.'
+      : 'Tranquilo: o app está leve.';
+    const top = '<div class="stor ' + lvl + (mini ? ' mini' : '') + '"><div class="stor-top"><b>Armazenamento do app</b><span>' + fmtSize(s.total) + ' de ' + fmtSize(s.rec) + ' · <b>' + (pct < 1 && pct > 0 ? '<1' : Math.round(pct)) + '%</b></span></div>' +
+      '<div class="stor-bar" role="img" aria-label="' + Math.round(pct) + '% do recomendado"><i class="s-mus" style="width:' + wS.toFixed(2) + '%"></i><i class="s-oth" style="width:' + wO.toFixed(2) + '%"></i></div>';
+    if (mini) return top + '<div class="stor-leg"><span><i class="s-mus"></i>Músicas ' + fmtSize(s.songBytes) + '</span><span><i class="s-oth"></i>Sons, 3D e app ' + fmtSize(s.other) + '</span></div></div>';
+    return top +
+      '<div class="stor-leg"><span><i class="s-mus"></i>Músicas (' + s.songs + '): ' + fmtSize(s.songBytes) + '</span><span><i class="s-oth"></i>Sons, instrumentos 3D e o próprio app: ' + fmtSize(s.other) + '</span></div>' +
+      '<div class="stor-hint">' + hint + ' <span class="muted">Recomendado: até ' + fmtSize(s.rec) + ' (cerca de 2.000 músicas).' + (s.quota ? ' O navegador deixa o app usar até ' + fmtBig(s.quota) + ' neste aparelho.' : '') + '</span></div></div>';
+  }
+  async function updateRecentButton() {
+    const n = (await getRecent()).length; $('wRecent').innerHTML = icon('clock') + '<span>Recentes' + (n ? ' (' + n + ')' : '') + '</span>';
+    const a = (await allSongs()).length; if ($('wSongs')) $('wSongs').innerHTML = icon('lib') + '<span>Músicas' + (a ? ' (' + a + ')' : '') + '</span>';
+  }
   function fmtSize(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(n < 10240 ? 1 : 0).replace('.', ',') + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.', ',') + ' MB'; }
   // aviso quando o espaço que o navegador dá ao app está quase no fim
   async function storageWarn() {
@@ -3215,6 +3318,7 @@
   $('wDemo').onclick = openDemo;
   $('wRecent').onclick = recentDialog;
   $('wFavs').onclick = () => Rep.openLibrary('favs');
+  $('wSongs').onclick = () => Rep.openLibrary('all');
   // janela Músicas: o mesmo "Abrir arquivo" do menu, fixo no rodapé (em todas as guias)
   $('libOpenFile').onclick = () => { $('dlgLib').close(); $('fileInput').click(); };
   $('btnFav').onclick = toggleFavCurrent;
@@ -3241,7 +3345,7 @@
     const b = e.target.closest('[data-act]'); if (!b) return;
     const act = b.dataset.act;
     closePopups();
-    ({ open: () => $('fileInput').click(), recent: recentDialog, mine: () => Rep.openLibrary('mine'), reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), exportGp: () => saveAsFile('gp'), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
+    ({ open: () => $('fileInput').click(), recent: recentDialog, mine: () => Rep.openLibrary('mine'), reps: () => Rep.openLibrary('reps'), favs: () => Rep.openLibrary('favs'), songs: () => Rep.openLibrary('all'), backup: () => Backup.exportAll(), restore: () => Backup.pickRestore(), edit: () => openMEdit(), new: newSongDialog, save: () => saveGp(), saveAs: () => saveAsFile(), exportGp: () => saveAsFile('gp'), download: () => downloadFile(), midi: exportMidi, print: printScore, demo: openDemo, info: infoDialog, shortcuts: shortcutsDialog, about: aboutDialog })[act]();
   };
 
   /* arrastar e soltar */
@@ -3283,11 +3387,12 @@
     loadBytes, parseScore, currentBytes, captureSettings, applyPlaySettings, afterMidi, setCountIn,
     zipStore, deliverZip, fileNotDelivered, clearDraft, addRecent, confirmLeave, updateDisk,
     getMine, openMine, removeMine, whereElse, addCurrentToMine, curFileId,
+    getLib, allSongs, openSong, removeSong, importSongs, storageHtml,
     openFilePicker: () => $('fileInput').click(), newSong: () => newSongDialog()
   });
   $('btnLib').onclick = () => Rep.openLibrary();
   const Backup = window.makeBackup({ S, Store, $, esc, toast, showMsg, APP_VERSION, FRAMED, Rep, zipBlob, deliverZip, fileNotDelivered, fmtSize, hashBytes,
-    getRecent, getFavs, getMine, getKept, putKept, cleanSt, loadFavIds, updateRecentButton, RECENT_MAX });
+    getRecent, getFavs, getMine, getLib, getKept, putKept, cleanSt, loadFavIds, updateRecentButton, RECENT_MAX, storageHtml });
   window.TabBackup = Backup;
   if (prefs.fsStrip === undefined) prefs.fsStrip = true;
   const FullView = window.makeFullView({ S, api, at, $, prefs, savePrefs, toast, icon, FRAMED, findAt, msPerTick, scheduleIdle, stepNote, setSpeed, toggle3d, paintRange, fmtTime,
@@ -3348,6 +3453,6 @@
   // ganchos para testes automatizados
   window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
-    stem: () => STEM, soundSettling, loadBytes, setScore, getRecent, getMine, openMine, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
+    stem: () => STEM, soundSettling, allSongs, getLib, importSongs, storageInfo, loadBytes, setScore, getRecent, getMine, openMine, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
 })();

@@ -258,7 +258,7 @@
     const L = { tab: 'recent', repId: null, adding: false };
     function refreshLib() { if ($('dlgLib').open) renderLib(); }
     async function openLibrary(where) {
-      if (where === 'recent' || where === 'reps' || where === 'favs' || where === 'mine') { L.tab = where; L.repId = null; L.adding = false; }
+      if (where === 'recent' || where === 'reps' || where === 'favs' || where === 'mine' || where === 'all') { L.tab = where; L.repId = null; L.adding = false; }
       else if (where && where.rep) { L.tab = 'reps'; L.repId = where.rep; L.adding = false; }
       else if (S.rep) { L.tab = 'reps'; L.repId = S.rep.id; L.adding = false; }
       else if (L.tab === 'mine') L.tab = 'recent';   // "Minhas edições" só abre pelo menu
@@ -278,17 +278,17 @@
       // a janela fica sempre igual: título, as guias e o corpo; só o conteúdo do corpo muda
       const head = $('libHead');
       if (!head.firstChild) {
-        head.innerHTML = '<h3>' + icon('lib') + '<span>Músicas</span></h3><button type="button" class="x" data-close title="Fechar">' + icon('close') + '</button>';
+        head.innerHTML = '<h3>' + icon('lib') + '<span>Biblioteca</span></h3><button type="button" class="x" data-close title="Fechar">' + icon('close') + '</button>';
         head.querySelector('[data-close]').onclick = closeLib;
       }
-      head.querySelector('h3').innerHTML = mine ? icon('edit') + '<span>Minhas edições</span>' : icon('lib') + '<span>Músicas</span>';
+      head.querySelector('h3').innerHTML = mine ? icon('edit') + '<span>Minhas edições</span>' : icon('lib') + '<span>Biblioteca</span>';
       if (mine) return drawMine();
       if (L.tab === 'reps' && L.repId) {
         const r = (await list()).find(x => x.id === L.repId);
         if (r) return L.adding ? drawAdd(r) : drawRep(r);
         L.repId = null;
       }
-      return L.tab === 'recent' ? drawRecent() : L.tab === 'favs' ? drawFavs() : drawReps();
+      return L.tab === 'recent' ? drawRecent() : L.tab === 'favs' ? drawFavs() : L.tab === 'all' ? drawAll() : drawReps();
     }
     // guias sempre numa linha: se os nomes não cabem, as outras guias ficam só com o ícone
     function fitTabs() {
@@ -301,7 +301,7 @@
     function recentRow(m, mode, inRep) {
       const row = el('div', 'rec');
       const sub = [m.title && m.title !== m.name.replace(/\.[^.]+$/, '') ? m.title : '', m.artist].filter(Boolean).join(' — ');
-      row.innerHTML = '<button type="button" class="rec-open"><b>' + esc(m.name) + '</b><span>' + (sub ? esc(sub) + ' · ' : '') + C.fmtSize(m.size) + ' · ' + new Date(m.time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + '</span></button>' +
+      row.innerHTML = '<button type="button" class="rec-open"><b>' + esc(m.name) + '</b><span>' + (sub ? esc(sub) + ' · ' : '') + C.fmtSize(m.size) + (m.time ? ' · ' + new Date(m.time).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '') + '</span></button>' +
         (mode === 'pick'
           ? (inRep ? '<span class="rec-in" title="Já está no repertório">' + icon('check') + '</span>' : '<button type="button" class="rec-add" title="Adicionar ao repertório">' + icon('plus') + '</button>')
           : starBtn(m.id) + '<button type="button" class="rec-add" title="Adicionar a um repertório">' + icon('repadd') + '</button>' + (mode === 'fav' ? '' : '<button type="button" class="x" title="Tirar da lista">' + icon('close') + '</button>'));
@@ -384,6 +384,107 @@
       const cid = S.score && C.curFileId ? C.curFileId() : null, canAdd = S.score && !(cid && items.some(m => m.id === cid));
       foot.innerHTML = (canAdd ? '<button type="button" class="btn" id="mineAdd">' + icon('plus') + 'Pôr a música aberta aqui</button>' : '') + '<span class="muted foot-hint">' + (items.length ? plural(items.length, 'música', 'músicas') + ' · ' : '') + 'a mais recente primeiro</span>';
       if ($('mineAdd')) $('mineAdd').onclick = async () => { if (await C.addCurrentToMine()) drawMine(); };
+    }
+    /* ---------------- Músicas: todas as músicas guardadas (cada uma uma vez), por recentes, A–Z ou artista ---------------- */
+    const A = { sort: 'recent', open: null, busy: false, stop: false };
+    const titleOf = m => m.title || String(m.name || '').replace(/\.[^.]+$/, '');
+    const NOART = 'Sem artista';
+    function songRow(m, redraw) {
+      const row = recentRow(m, 'list');
+      row.querySelector('.rec-open').onclick = () => { closeLib(); C.openSong(m.id); };
+      row.querySelector('.rec-add').onclick = () => pickRep('"' + m.name + '"', () => itemFromRecent(m));
+      const x = row.querySelector('.x'); x.title = 'Tirar do app';
+      x.onclick = async () => {
+        const inRep = m.where.includes('rep');
+        const txt = 'Tirar <b>' + esc(m.name) + '</b> do app? Ela sai de Músicas, dos recentes, dos favoritos e de Minhas edições.' +
+          (inRep ? '<br><br>Ela continua nos <b>repertórios</b> onde está (e por isso continua aparecendo aqui).' : '<br><br><b>Atenção:</b> o arquivo é apagado do app. Se quiser guardar, faça antes um backup ou "Salvar como arquivo".');
+        if (!(await confirmDlg('Tirar música', txt, inRep ? 'Tirar' : 'Tirar e apagar'))) return;
+        await C.removeSong(m.id); toast('Música tirada do app'); redraw();
+      };
+      wireStar(row, m);
+      return row;
+    }
+    function sortSeg() {
+      return '<div class="all-sort seg" role="tablist">' + [['recent', 'Recentes'], ['az', 'A–Z'], ['artist', 'Artistas']].map(([k, t]) => '<button type="button" data-sort="' + k + '"' + (A.sort === k ? ' class="on"' : '') + '>' + t + '</button>').join('') + '</div>';
+    }
+    async function drawAll() {
+      const body = $('libBody');
+      const items = await C.allSongs();
+      if (A.sort === 'artist') drawArtists(items);
+      else {
+        const sorted = items.slice().sort(A.sort === 'az' ? (a, b) => norm(titleOf(a)).localeCompare(norm(titleOf(b)), 'pt') : (a, b) => (b.time || 0) - (a.time || 0));
+        listWithSearch(sorted, 'allList', m => songRow(m, drawAll), 'Nenhuma música guardada ainda. Abra arquivos, ou use <b>Importar músicas</b> / <b>Importar pasta</b> aqui embaixo para trazer várias de uma vez.', 'Buscar em todas as músicas (música ou banda)');
+        body.insertAdjacentHTML('afterbegin', sortSeg());
+      }
+      body.querySelectorAll('[data-sort]').forEach(b => { b.onclick = () => { A.sort = b.dataset.sort; drawAll(); }; });
+      drawAllFoot(items);
+    }
+    // por artista: um artista aberto por vez (abrir outro fecha o anterior)
+    function drawArtists(items) {
+      const body = $('libBody');
+      const groups = new Map();
+      items.forEach(m => { const a = String(m.artist || '').trim() || NOART, k = norm(a); if (!groups.has(k)) groups.set(k, { name: a, songs: [] }); groups.get(k).songs.push(m); });
+      const arts = [...groups.values()].sort((a, b) => a.name === NOART ? 1 : b.name === NOART ? -1 : norm(a.name).localeCompare(norm(b.name), 'pt'));
+      arts.forEach(g => g.songs.sort((a, b) => norm(titleOf(a)).localeCompare(norm(titleOf(b)), 'pt')));
+      body.innerHTML = sortSeg() + (arts.length > 6 ? '<div class="lib-search">' + icon('search') + '<input type="search" id="libSearch" placeholder="Buscar artista ou música" autocomplete="off" enterkeyhint="search"><span class="muted" id="libCount"></span></div>' : '') + '<div class="art-list" id="artList"></div>';
+      const box = $('artList'), inp = $('libSearch');
+      const draw = () => {
+        const q = inp ? norm(inp.value).trim() : '';
+        const hit = m => q.split(/\s+/).every(w => norm(m.name + ' ' + (m.title || '') + ' ' + (m.artist || '')).includes(w));
+        const shown = q ? arts.map(g => ({ name: g.name, songs: g.songs.filter(hit) })).filter(g => g.songs.length) : arts;
+        if (inp) $('libCount').textContent = q ? plural(shown.length, 'artista', 'artistas') : '';
+        box.innerHTML = '';
+        if (!arts.length) { box.innerHTML = '<p class="muted">Nenhuma música guardada ainda.</p>'; return; }
+        if (!shown.length) { box.innerHTML = '<p class="muted">Nada encontrado para “' + esc(inp.value.trim()) + '”.</p>'; return; }
+        shown.forEach(g => {
+          const open = A.open === g.name || (q && shown.length === 1);
+          const w = el('div', 'art' + (open ? ' open' : ''));
+          w.innerHTML = '<button type="button" class="art-h" aria-expanded="' + open + '"><span class="art-pm">' + (open ? '−' : '+') + '</span><b>' + esc(g.name) + '</b><span class="muted">' + plural(g.songs.length, 'música', 'músicas') + '</span></button><div class="art-songs"></div>';
+          w.querySelector('.art-h').onclick = () => { A.open = A.open === g.name ? null : g.name; draw(); if (A.open) { const h = box.querySelector('.art.open'); if (h) h.scrollIntoView({ block: 'nearest' }); } };
+          if (open) { const ss = w.querySelector('.art-songs'); g.songs.forEach(m => ss.appendChild(songRow(m, drawAll))); }
+          box.appendChild(w);
+        });
+      };
+      if (inp) inp.oninput = draw;
+      draw();
+    }
+    function drawAllFoot(items) {
+      const foot = $('libFoot');
+      if (A.busy) return;
+      const bytes = items.reduce((a, m) => a + (m.size || 0), 0);
+      foot.innerHTML = '<div class="all-imp"><button type="button" class="btn" id="allImp">' + icon('import') + 'Importar músicas</button><button type="button" class="btn" id="allDir">' + icon('folder') + 'Importar pasta</button>' +
+        '<span class="muted foot-hint">' + plural(items.length, 'música', 'músicas') + ' · ' + C.fmtSize(bytes) + '</span></div><div id="allStor"></div>';
+      $('allImp').onclick = () => pickMany(false);
+      $('allDir').onclick = () => pickMany(true);
+      C.storageHtml(true).then(h => { const b = $('allStor'); if (b) b.innerHTML = h; }).catch(() => { /* sem estimativa */ });
+    }
+    function pickMany(dir) {
+      const i = document.createElement('input'); i.type = 'file'; i.multiple = true;
+      if (dir) { i.webkitdirectory = true; i.setAttribute('webkitdirectory', ''); i.setAttribute('directory', ''); }
+      else i.accept = '.tbs,.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.capx';
+      i.onchange = () => { const f = [...(i.files || [])]; if (f.length) importMany(f); };
+      i.click();
+    }
+    async function importMany(files) {
+      if (A.busy) return;
+      A.busy = true; A.stop = false;
+      const foot = $('libFoot');
+      foot.innerHTML = '<div class="all-prog"><div class="all-prog-t" id="impTxt">Preparando…</div><div class="stor-bar"><i class="s-mus" id="impBar" style="width:0%"></i></div><button type="button" class="btn" id="impStop">Parar</button></div>';
+      $('impStop').onclick = () => { A.stop = true; $('impStop').disabled = true; $('impTxt').textContent = 'Parando…'; };
+      let r;
+      try {
+        r = await C.importSongs(files, (i, n, name) => { const t = $('impTxt'), b = $('impBar'); if (t && !A.stop) t.textContent = n ? 'Importando ' + Math.min(i + 1, n) + ' de ' + n + (name ? ': ' + name : '') : 'Nenhuma música nos arquivos escolhidos'; if (b) b.style.width = (n ? i / n * 100 : 100) + '%'; }, () => A.stop);
+      } catch (e) { r = null; showMsg('Importação interrompida', esc(e.message || e)); }
+      A.busy = false;
+      if ($('dlgLib').open && L.tab === 'all') drawAll();
+      if (!r) return;
+      const parts = ['<b>' + plural(r.added, 'música nova guardada', 'músicas novas guardadas') + '</b>.'];
+      if (r.had) parts.push(plural(r.had, 'já estava no app', 'já estavam no app') + ' (não foram duplicadas).');
+      if (r.bad.length) parts.push(plural(r.bad.length, 'arquivo não abriu', 'arquivos não abriram') + ' e ficaram de fora: <span class="muted">' + r.bad.slice(0, 8).map(esc).join(', ') + (r.bad.length > 8 ? ' e mais ' + (r.bad.length - 8) : '') + '</span>.');
+      if (r.other) parts.push('<span class="muted">' + plural(r.other, 'arquivo que não é música foi ignorado', 'arquivos que não são música foram ignorados') + '.</span>');
+      if (r.stopped) parts.push('Você parou a importação; o que entrou até ali ficou guardado.');
+      if (r.full) parts.push('<b>O aparelho ficou sem espaço</b> — a importação parou. O que entrou até ali ficou guardado.');
+      showMsg('Importar músicas', parts.join('<br>'));
     }
     async function drawRecent() {
       const foot = $('libFoot');

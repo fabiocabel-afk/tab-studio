@@ -119,6 +119,7 @@
     <button data-act="save"><svg class="i" aria-hidden="true"><use href="#i-save"/></svg><span>Salvar no app</span><kbd>Ctrl+S</kbd></button>
     <button data-act="reps"><svg class="i" aria-hidden="true"><use href="#i-rep"/></svg><span>Repertórios</span></button>
     <button data-act="favs"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg><span>Favoritos</span></button>
+    <button data-act="songs"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg><span>Músicas (todas)</span></button>
     <button data-act="backup" id="btnBackup" class="bk-item"><svg class="i" aria-hidden="true"><use href="#i-backup"/></svg><span class="bk-txt"><span>Fazer backup de tudo</span><small id="bkSub"></small></span><b class="dot-badge in" id="bkBadge" hidden></b></button>
     <button data-act="restore"><svg class="i" aria-hidden="true"><use href="#i-restore"/></svg><span>Restaurar backup…</span></button>
     <button data-act="edit" id="btnEdit"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg><span>Modo edição</span><kbd>E</kbd></button>
@@ -246,10 +247,11 @@
           <div class="welcome-ver" id="welcomeVer"></div>
           <p class="welcome-txt">Abra tablaturas do Guitar Pro (GP3, GP4, GP5, GPX, GP7/8) ou MusicXML, toque, edite, componha e imprima — tudo no navegador, funcionando offline.</p>
           <div class="welcome-actions">
-            <button class="btn big primary" id="wOpen"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Abrir arquivo</button>
-            <button class="btn big" id="wRecent"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Recentes</span></button>
+            <button class="btn big primary" id="wRecent"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Recentes</span></button>
             <button class="btn big" id="wReps"><svg class="i" aria-hidden="true"><use href="#i-rep"/></svg><span>Repertórios</span></button>
             <button class="btn big" id="wFavs"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg><span>Favoritos</span></button>
+            <button class="btn big" id="wSongs"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg><span>Músicas</span></button>
+            <button class="btn big" id="wOpen"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Abrir arquivo</button>
             <button class="btn big" id="wDemo"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg>Exemplo</button>
             <button class="btn big" id="wNew"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Nova música</button>
           </div>
@@ -516,6 +518,7 @@
       <button type="button" data-tab="recent"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg><span>Recentes</span></button>
       <button type="button" data-tab="reps"><svg class="i" aria-hidden="true"><use href="#i-rep"/></svg><span>Repertórios</span></button>
       <button type="button" data-tab="favs"><svg class="i" aria-hidden="true"><use href="#i-star"/></svg><span>Favoritos</span></button>
+      <button type="button" data-tab="all"><svg class="i" aria-hidden="true"><use href="#i-lib"/></svg><span>Músicas</span></button>
     </div>
     <div class="lib-body" id="libBody"></div>
     <div class="lib-foot" id="libFoot"></div>

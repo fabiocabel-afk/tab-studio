@@ -840,3 +840,40 @@ input[type=range].eq::-moz-range-progress { background: transparent; }
 /* ▶ esperando o som ficar pronto (banco, baixo em destaque, amplificador) */
 #btnPlay.waiting { animation: tsPlayWait 1s ease-in-out infinite; }
 @keyframes tsPlayWait { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+/* ===== v2.47: Músicas (biblioteca) e armazenamento ===== */
+#wNew { grid-column: 1 / -1; }
+.all-sort { display: flex; margin: 0 0 10px; }
+.all-sort button { flex: 1; height: 32px; font-size: 13px; }
+.art-list { display: flex; flex-direction: column; gap: 6px; }
+.art { border: 1px solid var(--line); border-radius: var(--r); background: var(--surf); overflow: hidden; }
+.art-h { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; color: var(--tx); text-align: left; font-size: 14px; cursor: pointer; }
+.art-h b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.art-h .muted { font-size: 12px; white-space: nowrap; }
+.art-pm { width: 22px; height: 22px; flex: none; border-radius: 50%; display: inline-grid; place-items: center; background: #642A90; color: #fff; font-weight: 800; font-size: 15px; line-height: 1; }
+.art.open { border-color: #642A90; }
+.art.open .art-songs { border-top: 1px solid var(--line); padding: 4px 6px 6px; }
+.lib-foot .all-imp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.lib-foot #allStor { width: 100%; }
+.all-prog { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.all-prog-t { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.all-prog .btn { align-self: flex-start; }
+.stor { text-align: left; font-size: 12.5px; margin: 2px 0 10px; }
+.stor-top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; color: var(--tx2); }
+.stor-top b { color: var(--tx); }
+.stor-bar { position: relative; display: flex; height: 12px; border-radius: 999px; background: color-mix(in srgb, var(--tx2) 18%, transparent); overflow: hidden; }
+.stor-bar i { display: block; height: 100%; }
+.stor-bar .s-mus, .stor-leg .s-mus { background: #642A90; }
+.stor-bar .s-oth, .stor-leg .s-oth { background: #99CC33; }
+.stor.hi .stor-bar .s-mus { background: #FF9901; }
+.stor.over .stor-bar .s-mus, .stor.over .stor-bar .s-oth { background: #EC357D; }
+.stor-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 5px; color: var(--tx2); }
+.stor-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.stor-hint { margin-top: 4px; color: var(--tx2); line-height: 1.4; }
+.stor.hi .stor-hint { color: #FF9901; }
+.stor.over .stor-hint { color: #EC357D; }
+.lib-foot .all-imp .btn { height: 34px; padding: 0 10px; font-size: 13px; }
+.lib-foot .all-imp .foot-hint { min-width: 0; font-size: 12px; }
+.stor.mini { margin: 0; font-size: 11.5px; }
+.stor.mini .stor-bar { height: 8px; }
+.stor.mini .stor-top { margin-bottom: 3px; }
+.stor.mini .stor-leg { margin-top: 3px; }
