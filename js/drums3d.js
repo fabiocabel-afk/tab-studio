@@ -41,6 +41,9 @@ function loadDrums() {
   return DR_PROMISE;
 }
 
+/** deixa o modelo da bateria pronto antes de abrir o 3D */
+export function preloadDrums() { return loadDrums().catch(() => null); }
+
 // tambores do modelo, do mais agudo ao mais grave
 const TOMS_3D = ['tt10', 'tt12', 'ft14', 'ft16'];
 const TOM_NAMES = { tt10: 'Tom 1', tt12: 'Tom 2', ft14: 'Surdo', ft16: 'Surdo 2' };

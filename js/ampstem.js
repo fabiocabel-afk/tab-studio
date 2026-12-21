@@ -185,13 +185,15 @@
 
     /** prepara (ou refaz) os áudios das trilhas. render(track, sampleRate, chunkMs) → pedaços (async iterável).
         O preparo não depende da saída de som; a ligação ao amplificador acontece no attach(). */
-    E.rebuild = async (key, tracks, render) => {
+    E.rebuild = async (key, tracks, render, keepOld) => {
       E.enabled = true;
       if (key === E.key && (E.building || E.stems.size)) return;
-      E.key = key; const my = ++seq;
-      dropAll(); opts.onOwn && opts.onOwn();             // até ficar pronto, as trilhas tocam normal
+      E.key = key; E.failedKey = null; const my = ++seq;
+      // keepOld (só o banco/timbre mudou): o áudio que já está tocando continua até o novo ficar pronto — sem voltar para o som normal no meio
+      const keep = !!keepOld && E.stems.size > 0 && !E.building && tracks.length > 0;
+      if (!keep) { dropAll(); opts.onOwn && opts.onOwn(); }   // até ficar pronto, as trilhas tocam normal
       if (!tracks.length) { E.building = null; status(''); return; }
-      E.building = (async () => {
+      const job = (async () => {
         status('preparando…');
         const out = new Map();
         for (const t of tracks) {
@@ -227,13 +229,15 @@
         // volume: o preparado foi normalizado — o nível original (pico) volta junto com a compensação do amp
         const p = params(E.settings);
         for (const st of out.values()) { try { st.mk = await makeup(st, p); } catch (e) { st.mk = 1; } if (my !== seq) return; }
+        if (keep) { stopAll(); for (const st of E.stems.values()) { try { st.chain && st.chain.out.disconnect(); st.pan && st.pan.disconnect(); } catch (e) { /* ok */ } } E.stems.clear(); E.swapping = null; }
         for (const [i, st] of out) E.stems.set(i, st);
         E.building = null;
         status('pronto');
         attach();                                         // se a saída de som já existe, as trilhas passam já para o amp
         if (E.playing) { armedTick = null; E.onPos(opts.api.tickPosition, true); }
-      })().catch(e => { if (my === seq) { console.error(e); E.building = null; dropAll(); E.key = ''; status('erro'); opts.onOwn && opts.onOwn(); } });
-      return E.building;
+      })().catch(e => { if (my === seq) { console.error(e); E.building = null; E.swapping = null; dropAll(); E.failedKey = E.key; E.key = ''; status('erro'); opts.onOwn && opts.onOwn(); } });
+      if (keep) E.swapping = job; else E.building = job;
+      return job;
     };
     return E;
   }

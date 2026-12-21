@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.45.0';
+  const APP_VERSION = '2.46.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -97,7 +97,7 @@
             const hi = ctx.createBiquadFilter(); hi.type = 'highshelf'; hi.frequency.value = 3800;
             // compensação de volume do banco (o Realista é gravado mais baixo) + limitador para os picos não distorcerem
             const gain = ctx.createGain();
-            const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15;
+            const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -1; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.2;   // só segurança (quase nunca age)
             orig.call(lo, mid); orig.call(mid, hi); orig.call(hi, gain); orig.call(gain, lim); orig.call(lim, ctx.destination);
             ch = { lo, mid, hi, gain, lim }; EQ.nodes.set(ctx, ch); EQ.all.push(ch);
             // o som do editor tem saída própria: ela também passa pelo equalizador, mas não vira a saída "principal"
@@ -112,7 +112,7 @@
       return orig.call(this, dest, ...rest);
     };
   })();
-  const REAL_MAKEUP_DB = 6, REAL_BASS_DB = 4;
+  const REAL_MAKEUP_DB = 3.5, REAL_BASS_DB = 4;   // (antes 6: o limitador ficava apertando o tempo todo e o volume "bombeava" com o baixo)
   function bankReal() { try { return SOUND.cur === 'real'; } catch (e) { return false; } }
   function setEq() { const g = bankReal() ? Math.pow(10, REAL_MAKEUP_DB / 20) : 1; for (const c of EQ.all) { c.lo.gain.value = eqGain('b'); c.mid.gain.value = eqGain('m'); c.hi.gain.value = eqGain('t'); c.gain.gain.value = g; } }
   function readPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch (e) { return {}; } }
@@ -242,7 +242,7 @@
     api.playerReady.on(loadSf);
   }
   /* ---------------- som: Leve (sonivox, 1 MB, já incluso) ou Realista (GeneralUser GS, ~10 MB, baixado uma vez) ---------------- */
-  const SOUND = { cur: 'lite', busy: false, liteBytes: null, resume: false, toneKey: '{"dist":0,"clean":0,"bass":0,"keys":0,"kick":0,"cym":0}|', seq: 0, loadsLeft: 0, ampSrc: null };
+  const SOUND = { prep: 0, cur: 'lite', busy: false, liteBytes: null, resume: false, toneKey: '{"dist":0,"clean":0,"bass":0,"keys":0,"kick":0,"cym":0}|', seq: 0, loadsLeft: 0, ampSrc: null };
   async function liteBytes() {
     if (SOUND.liteBytes) return SOUND.liteBytes;
     if (window.TABSTUDIO_SF_B64) SOUND.liteBytes = Uint8Array.from(atob(window.TABSTUDIO_SF_B64), c => c.charCodeAt(0));
@@ -289,7 +289,7 @@
   /* amplificador das guitarras e baixo em destaque (js/amptone.js): um banco extra montado no aparelho, a partir das
      próprias gravações do banco escolhido, e carregado por cima dele. Régua no zero = som original (nem monta). */
   const AMP_DEF = { gtr: false, bass: false, gain: 50, low: 0, mid: 0, high: 0, boost: 50 };
-  const AMP_BASS_MAX_DB = 6;          // volume extra do baixo com a régua no 100%
+  const AMP_BASS_MAX_DB = 3;          // volume extra do baixo com a régua no 100% (antes 6: empurrava a mistura para o limitador)
   function ampPrefs() { const a = Object.assign({}, AMP_DEF, prefs.amp || {}); a.gtr = !!a.gtr; a.bass = !!a.bass; return a; }
   // o banco extra (js/amptone.js) agora só cuida do baixo; as guitarras vão pelo amplificador da trilha inteira (js/ampstem.js)
   const ampBankPrefs = () => Object.assign(ampPrefs(), { gtr: false });
@@ -320,7 +320,7 @@
     const b = T.build(packs, a, which);
     return b ? toned(b) : null;          // "Abafar" por instrumento também vale para o som novo
   }
-  // baixo em destaque: além do timbre, sobe o volume da trilha aos poucos (0% = nada; 100% = +6 dB)
+  // baixo em destaque: além do timbre, sobe o volume da trilha aos poucos (0% = nada; 100% = +3 dB)
   function ampTrackGain(t) {
     const a = SOUND.ampLive, T = window.TabAmp; if (!a || !T || t.staves[0].isPercussion) return null;
     const pg = t.playbackInfo.program;
@@ -331,6 +331,10 @@
   const toneKey = () => JSON.stringify(instTone()) + '|' + ampKey();
   function toned(bytes) { try { return window.TabSfEdit ? window.TabSfEdit.apply(bytes, instTone()) : bytes; } catch (e) { console.error(e); return bytes; } }
   async function loadSf(bytes, which, why) {
+    SOUND.prep = (SOUND.prep || 0) + 1;
+    try { return await loadSf0(bytes, which, why); } finally { SOUND.prep--; }
+  }
+  async function loadSf0(bytes, which, why) {
     const seq = ++SOUND.seq;
     let extra = null;
     if (ampActive()) {
@@ -363,6 +367,10 @@
   api.playerReady.on(() => { if (SOUND.queued) { const q = SOUND.queued; SOUND.queued = null; SOUND.started = true; setTimeout(() => loadSf(q.bytes, q.which), 0); } });
   async function setSound(which, user) {
     if (SOUND.busy) return;
+    SOUND.prep = (SOUND.prep || 0) + 1;
+    try { return await setSound0(which, user); } finally { SOUND.prep--; }
+  }
+  async function setSound0(which, user) {
     if (which === 'real') {
       let b = null; try { b = await Store.get('sfReal'); } catch (e) { b = null; }
       if (!isSf(b)) {
@@ -421,7 +429,7 @@
     if (SOUND.queued) { const q = SOUND.queued; SOUND.queued = null; SOUND.started = true; loadSf(q.bytes, q.which); return; }
     if (prefs.sound === 'real' && SOUND.cur === 'lite' && !SOUND.started) { SOUND.started = true; setSound('real', false); return; }
     // som leve com ajuste por instrumento guardado: recarrega já ajustado
-    if (!SOUND.started) { SOUND.started = true; if (toneKey() !== SOUND.toneKey) liteBytes().then(b => loadSf(b, 'lite', 'start')); }
+    if (!SOUND.started) { SOUND.started = true; if (toneKey() !== SOUND.toneKey) { SOUND.prep = (SOUND.prep || 0) + 1; liteBytes().then(b => loadSf(b, 'lite', 'start')).finally(() => { SOUND.prep--; }); } }
   });
 
   /* ---------------- utilidades ---------------- */
@@ -555,6 +563,23 @@
     if (opts.enterEdit && !S.edit) openMEdit();
     if (Rep) Rep.updateBar();
     renderKeyUI();
+    preload3d();
+  }
+  /* instrumentos 3D da música já preparados (sem esperar abrir o 3D): carrega os modelos com o app parado */
+  let pre3dT = 0;
+  function preload3d() {
+    clearTimeout(pre3dT);
+    pre3dT = setTimeout(() => {
+      const sc = S.score; if (!sc) return;
+      const kinds = new Set(); let drums = false;
+      sc.tracks.forEach(t => { if (isPerc(t)) drums = true; else if (neckable(t)) kinds.add(neckKind(t)); });
+      const go = () => {
+        if (S.score !== sc) return;
+        if (kinds.size) import('./fretboard3d.js').then(m => m.preloadModels && m.preloadModels([...kinds])).catch(() => { /* carrega quando abrir o 3D */ });
+        if (drums) import('./drums3d.js').then(m => m.preloadDrums && m.preloadDrums()).catch(() => { /* idem */ });
+      };
+      if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 5000 }); else go();
+    }, 1500);
   }
   function firstStringed(score) {
     // prefere guitarra/violão/baixo (programas GM 24–39) com tablatura visível
@@ -1009,9 +1034,48 @@
     if (S.edit || document.body.classList.contains('medit')) { if (STEM.enabled) STEM.disable(); stemStatus('o amplificador volta quando sair da edição'); return; }
     if (SOUND.pending || SOUND.loadsLeft || SOUND.busy || !S.playerReady) return;   // espera o som assentar
     const tr = api.score.tracks.filter(isAmpTrack);
-    const key = [scoreId(api.score), tr.map(t => t.index + ':' + t.playbackInfo.program).join(','), api.playbackSpeed || 1, SOUND.cur, SOUND.toneKey].join('|');
-    if (key !== STEM.key) { STEM.rebuild(key, tr, stemRender); STEM.setSettings({ gain: a.gain, low: a.low, mid: a.mid, high: a.high }); }
+    const key = stemKeyOf(tr);
+    if (key !== STEM.key && key !== STEM.failedKey) {
+      // mesma música, trilhas e velocidade (só o banco/timbre mudou): o áudio antigo segue tocando até o novo ficar pronto
+      const base = k => String(k).split('|').slice(0, 3).join('|');
+      const keep = !!STEM.key && base(key) === base(STEM.key) && STEM.stems.size > 0 && !STEM.building;
+      STEM.rebuild(key, tr, stemRender, keep); STEM.setSettings({ gain: a.gain, low: a.low, mid: a.mid, high: a.high });
+    }
   }
+  const stemKeyOf = tr => [scoreId(api.score), tr.map(t => t.index + ':' + t.playbackInfo.program).join(','), api.playbackSpeed || 1, SOUND.cur, SOUND.toneKey].join('|');
+  /* o som ainda está se arrumando (banco de sons, baixo em destaque, amplificador das guitarras)?
+     Enquanto isso o ▶ espera alguns segundos e começa já com o som certo — antes ele começava com um som e
+     trocava no meio da música (pausava e voltava, o baixo "ligava do nada", a guitarra mudava). */
+  function soundSettling() {
+    if (!S.playerReady || !S.score) return false;
+    if (!S.soundReady) return true;          // primeiro banco ainda carregando (se falhar, o ▶ desiste de esperar em 15 s)
+    if (SOUND.pending || SOUND.loadsLeft || SOUND.busy || SOUND.queued || SOUND.prep > 0 || !SOUND.started) return true;
+    if (STEM && api.score && ampPrefs().gtr && !S.edit && !document.body.classList.contains('medit')) {
+      if (STEM.building) return true;
+      const tr = api.score.tracks.filter(isAmpTrack);
+      if (tr.length) { const k = stemKeyOf(tr); if (k !== STEM.key && k !== STEM.failedKey) return true; }
+    }
+    return false;
+  }
+  const PLAY_WAIT_MAX = 15000;
+  const realPlay = api.play.bind(api), realPlayPause = api.playPause.bind(api);
+  function holdPlay() {
+    if (S.wantPlay) return true;
+    S.wantPlay = Date.now(); $('btnPlay').classList.add('waiting'); $('plStatus').textContent = 'Preparando o som…';
+    const tick = () => {
+      if (!S.wantPlay) return;
+      stemSync();
+      if (soundSettling() && Date.now() - S.wantPlay < PLAY_WAIT_MAX) { setTimeout(tick, 120); return; }
+      S.wantPlay = 0; $('btnPlay').classList.remove('waiting');
+      realPlay();
+    };
+    setTimeout(tick, 60);
+    return true;
+  }
+  function cancelHold() { if (!S.wantPlay) return false; S.wantPlay = 0; $('btnPlay').classList.remove('waiting'); $('plStatus').textContent = 'Pronto'; return true; }
+  api.play = () => (!S.playing && soundSettling() ? holdPlay() : realPlay());
+  api.playPause = () => { if (cancelHold()) return; if (!S.playing && soundSettling()) { holdPlay(); return; } return realPlayPause(); };
+  const realStop = api.stop.bind(api); api.stop = () => { cancelHold(); return realStop(); };
   setInterval(stemSync, 400);
   // depois de trocar de música: espera o MIDI e o desenho ficarem prontos (o trecho depende dos dois)
   const midiWaiters = []; let waitMidi = false, waitRender = false;
@@ -2354,6 +2418,7 @@
   if (!prefs.dimKeys) prefs.dimKeys = prefs.vizOther.slice(4) || '3d';
   /* 3D/2D é uma escolha só, para todos os instrumentos: só muda quando a pessoa muda */
   if (prefs.dim !== '2d' && prefs.dim !== '3d') prefs.dim = prefs.dimNeck === '2d' ? '2d' : '3d';
+  if (!window.__keepDim) prefs.dim = '2d';   // ao abrir o app começa sempre no 2D; durante o uso vale o que a pessoa escolher (__keepDim: só testes automáticos antigos)
   function isPerc(t) { return t.staves[0].isPercussion || t.playbackInfo.primaryChannel === 9; }
   /* Cordas = só pelo tipo de instrumento (som General MIDI), nunca pela tablatura:
      o Guitar Pro mostra tablatura e guarda afinação até em trilhas de teclado, sopro e naipe de cordas.
@@ -3283,6 +3348,6 @@
   // ganchos para testes automatizados
   window.TabStudio = { heal3d, trackVol, stem: () => STEM, backup: Backup, fullView: FullView, sound: SOUND, setSound, eq: EQ,
     version: APP_VERSION, api, Ops, state: S,
-    loadBytes, setScore, getRecent, getMine, openMine, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
+    stem: () => STEM, soundSettling, loadBytes, setScore, getRecent, getMine, openMine, saveAsFile, downloadFile, rep: Rep, captureSettings, gcFile, openRecent, recentDialog, selectTrack, setVizMode, openLoopPanel, applyLoop, loopOff, setSpeed, seekToBar, setRangeBars, tbar, Wake: window.TabWake, zipStore, exportMidi, buildDemo, openDemo, toggleEdit, openMEdit, toggle3d, edAction, edSetFret, saveGp, undo, redo, commit, drawCursor, updateDisk, pendingChanges, stepNote, beatsAtTick
   };
 })();

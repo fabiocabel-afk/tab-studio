@@ -20,6 +20,17 @@ const LP_COLORS = {
   'Knobs': ['#b8862e', 0.75, 0.28], 'Pickup Wrap Fabric': ['#2a1a10', 0.3, 0.6], 'Pickup Bobbin': ['#5c3519', 0.85, 0.35]
 };
 let LP_PROMISE = null;
+/** deixa os modelos da música prontos antes de abrir o 3D (só carrega; não cria tela) */
+const LOADED = {};                 // modelos já prontos: o instrumento entra na hora, sem esperar a próxima volta
+export const _loaded = LOADED;     // (testes)
+export function preloadModels(kinds) {
+  const P = [];
+  if (kinds.includes('guitar') || kinds.includes('nylon')) P.push(loadLesPaul().then(m => { LOADED.lp = m; }));
+  if (kinds.includes('nylon')) P.push(loadNylon().then(m => { LOADED.nylon = m; }));
+  if (kinds.includes('superstrat')) P.push(loadSuperstrat().then(m => { LOADED.ss = m; }));
+  if (kinds.includes('bass')) P.push(loadBass().then(m => { LOADED.bass = m; }));
+  return Promise.allSettled(P);
+}
 function loadLesPaul() {
   if (!LP_PROMISE) {
     const loader = new GLTFLoader();
@@ -154,7 +165,7 @@ export class Fretboard3D {
     this.ro.observe(canvas.parentElement || canvas);
 
     this.setInstrument(this.tuning);
-    loadLesPaul().then(model => { this.model = model; if (this.kind === 'guitar' || (this.kind === 'nylon' && !this.nylonModel)) { this.setInstrument(this.tuning, this.capo, this.kind); this._applyBody(true); } }).catch(() => { /* fica a guitarra desenhada por código */ });
+    loadLesPaul().then(model => { LOADED.lp = model; this.model = model; if (this.kind === 'guitar' || (this.kind === 'nylon' && !this.nylonModel)) { this.setInstrument(this.tuning, this.capo, this.kind); this._applyBody(true); } }).catch(() => { this._fail.guitar = true; if (this.kind === 'guitar') this.setInstrument(this.tuning, this.capo, this.kind); /* fica a guitarra desenhada por código */ });
     this.resize();
     this.setCamera('player');
     this._loop = this._loop.bind(this);
@@ -202,20 +213,25 @@ export class Fretboard3D {
     const k = kind === 'bass' && this.N >= 4 && this.N <= 6 ? 'bass' : kind === 'nylon' && this.N === 6 ? 'nylon'
       : kind === 'superstrat' && this.N >= 6 && this.N <= 8 ? 'superstrat' : 'guitar';
     if (k !== this.kind) { this.kind = k; this._fin = null; this._body = null; }
+    if (!this._fail) this._fail = {};
+    if (!this.model && LOADED.lp) this.model = LOADED.lp;
+    if (k === 'nylon' && !this.nylonModel && LOADED.nylon) this.nylonModel = LOADED.nylon;
+    if (k === 'superstrat' && !this.ssModel && LOADED.ss) this.ssModel = LOADED.ss;
+    if (k === 'bass' && !this.bassModel && LOADED.bass) this.bassModel = LOADED.bass;
     if (k === 'nylon' && !this.nylonModel && !this._nylonLoading) {
       this._nylonLoading = true;
-      loadNylon().then(m => { this.nylonModel = m; this._nylonLoading = false; if (this.kind === 'nylon') { this.setInstrument(this.tuning, this.capo, 'nylon'); this._applyBody(true); this.setCamera(this.camPreset); } })
-        .catch(() => { this._nylonLoading = false; });
+      loadNylon().then(m => { LOADED.nylon = m; this.nylonModel = m; this._nylonLoading = false; if (this.kind === 'nylon') { this.setInstrument(this.tuning, this.capo, 'nylon'); this._applyBody(true); this.setCamera(this.camPreset); } })
+        .catch(() => { this._nylonLoading = false; this._fail.nylon = true; if (this.kind === 'nylon') this.setInstrument(this.tuning, this.capo, 'nylon'); });
     }
     if (k === 'superstrat' && !this.ssModel && !this._ssLoading) {
       this._ssLoading = true;
-      loadSuperstrat().then(m => { this.ssModel = m; this._ssLoading = false; if (this.kind === 'superstrat') { this.setInstrument(this.tuning, this.capo, 'superstrat'); this._applyBody(true); this.setCamera(this.camPreset); } })
-        .catch(() => { this._ssLoading = false; });
+      loadSuperstrat().then(m => { LOADED.ss = m; this.ssModel = m; this._ssLoading = false; if (this.kind === 'superstrat') { this.setInstrument(this.tuning, this.capo, 'superstrat'); this._applyBody(true); this.setCamera(this.camPreset); } })
+        .catch(() => { this._ssLoading = false; this._fail.superstrat = true; if (this.kind === 'superstrat') this.setInstrument(this.tuning, this.capo, 'superstrat'); });
     }
     if (k === 'bass' && !this.bassModel && !this._bassLoading) {
       this._bassLoading = true;
-      loadBass().then(m => { this.bassModel = m; this._bassLoading = false; if (this.kind === 'bass') { this.setInstrument(this.tuning, this.capo, 'bass'); this._applyBody(true); this.setCamera(this.camPreset); } })
-        .catch(() => { this._bassLoading = false; });
+      loadBass().then(m => { LOADED.bass = m; this.bassModel = m; this._bassLoading = false; if (this.kind === 'bass') { this.setInstrument(this.tuning, this.capo, 'bass'); this._applyBody(true); this.setCamera(this.camPreset); } })
+        .catch(() => { this._bassLoading = false; this._fail.bass = true; if (this.kind === 'bass') this.setInstrument(this.tuning, this.capo, 'bass'); });
     }
     this._clearGroup(this.static); this._clearGroup(this.dyn);
     this.strings = [];
@@ -232,7 +248,18 @@ export class Fretboard3D {
     this.cursorLine = null;
     this.rig.quaternion.copy(rq); this.sway.quaternion.copy(sq); this.sway.position.copy(sp); this.rig.updateMatrixWorld(true);
     if (this._lk && this._lk !== 1) this._labelScale(this._lk);
+    // enquanto o modelo certo carrega, não mostra outro instrumento no lugar (antes aparecia a guitarra desenhada e depois "virava" a certa)
+    const ready = k === 'bass' ? !!this.bassModel : k === 'nylon' ? !!this.nylonModel : k === 'superstrat' ? !!this.ssModel : !!this.model;
+    this._waiting = !ready && !this._fail[k];
+    this.rig.visible = !this._waiting;
+    this._waitNote(this._waiting);
     this.dirty = true;
+  }
+  _waitNote(on) {
+    const host = this.canvas && this.canvas.parentElement; if (!host) return;
+    let el = this._waitEl;
+    if (on && !el) { el = this._waitEl = document.createElement('div'); el.className = 'i3d-wait'; el.textContent = 'montando o instrumento…'; el.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:600 13px system-ui,sans-serif;color:#cbb8e6;background:#1b1426cc;padding:6px 12px;border-radius:999px;pointer-events:none;z-index:2'; if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.appendChild(el); }
+    if (el) el.hidden = !(on && this.visible !== false && !this.canvas.hidden);
   }
   /* capotraste: barra de borracha escura com a ponta cromada, logo atrás da casa */
   _addCapo() {
@@ -933,7 +960,7 @@ export class Fretboard3D {
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.setCamera(this.camPreset);
   }
-  setVisible(v) { this.visible = v; if (v) { this.dirty = true; requestAnimationFrame(this._loop); } }
+  setVisible(v) { this.visible = v; if (this._waitEl) this._waitEl.hidden = !(v && this._waiting); if (v) { this.dirty = true; requestAnimationFrame(this._loop); } }
 
   /* ---------- toque / clique para escrever ---------- */
   _bindPointer() {
@@ -1043,5 +1070,5 @@ export class Fretboard3D {
     if (this.dirty || (animating && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);
   }
-  dispose() { this.visible = false; this.ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); }
+  dispose() { if (this._waitEl) this._waitEl.remove(); this.visible = false; this.ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); }
 }
