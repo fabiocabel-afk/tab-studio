@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.47.0';
+  const APP_VERSION = '2.48.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -602,12 +602,33 @@
     }
     S.staveOverride = want !== prof;
   }
+  /* "Separar as mãos" no teclado: pauta dupla (clave de Sol + clave de Fá) numa cópia só para desenhar/tocar;
+     a música (S.score), o que é salvo e o editor continuam com a pauta única. */
+  const HANDS = { base: null, rev: -1, key: '', score: null };
+  function handsTracks(sc) {
+    const out = [];
+    if (!prefs.hands || !sc || !window.TabHands) return out;
+    sc.tracks.forEach((t, i) => { if (t.staves.length === 1 && !isPerc(t) && !neckable(t) && t.playbackInfo.program <= 23 && t.staves[0].bars.some(b => b.voices.some(v => v.beats.some(x => x.notes.length)))) out.push(i); });
+    return out;
+  }
+  function dispScore() {
+    if (!S.score || S.edit || !prefs.hands) return S.score;
+    if (STAVES[effStave()][0] === 'Tab') return S.score;   // só tablatura: teclado não tem o que mostrar em pauta dupla
+    const tr = handsTracks(S.score), key = tr.join(',');
+    if (!tr.length) return S.score;
+    if (HANDS.base === S.score && HANDS.rev === (S.rev || 0) && HANDS.key === key && HANDS.score) return HANDS.score;
+    let sc = null;
+    try { sc = TabHands.build(S.score, tr, at, api.settings); } catch (e) { console.error(e); sc = null; }
+    HANDS.base = S.score; HANDS.rev = S.rev || 0; HANDS.key = key; HANDS.score = sc || null;
+    return sc || S.score;
+  }
   function render() {
     if (!S.score) return;
     S.tracks = S.tracks.filter(i => i < S.score.tracks.length);
     if (!S.tracks.length) S.tracks = [0];
     applyStaveProfile();
-    if (api.score === S.score) api.renderTracks(S.tracks.map(i => S.score.tracks[i]));
+    const show = dispScore();
+    if (api.score === show) api.renderTracks(S.tracks.map(i => show.tracks[i]));
     else {
       // partitura nova (arquivo ou edição): o trecho destacado apontava para a antiga
       try { if (api.playbackRange) api.playbackRange = null; api.clearPlaybackRangeHighlight(); } catch (e) { /* nada destacado */ }
@@ -615,7 +636,7 @@
       // apontar início=fim para uma batida da partitura nova faz o alphaTab ignorar o destaque.
       try { const b0 = S.score.tracks[0].staves[0].bars[0].voices[0].beats[0]; if (b0) api.highlightPlaybackRange(b0, b0); } catch (e) { /* sem batidas */ }
       tbar.setRange(null);
-      api.renderScore(S.score, S.tracks.slice());
+      api.renderScore(show, S.tracks.slice());
     }
   }
   /* seleção de trilha (barra de trilhas, painel, 3D): a principal manda no 3D */
@@ -1746,7 +1767,7 @@
   }
   function afterHistory() { Ops.clampCursor(S.score, S.cur); markDirty(); renderKeepScroll(); tbar.setScore(S.score); updateEditor(); refreshTrackUI(); }
 
-  function markDirty() { S.dirty = true; updateTitle(); scheduleDraft(); }
+  function markDirty() { S.dirty = true; S.rev = (S.rev || 0) + 1; updateTitle(); scheduleDraft(); }
 
   function toggleEdit(force) {
     if (!S.score) { toast('Abra ou crie uma música primeiro'); return; }
@@ -2900,6 +2921,7 @@
   prefs.stave = staveOf(prefs.stave);
   $('selStave').value = prefs.stave; $('selLayout').value = prefs.layout; $('rngZoom').value = prefs.zoom; $('zoomVal').textContent = prefs.zoom + '%';
   $('chkFollow').checked = prefs.follow;
+  $('chkHands').checked = !!prefs.hands;
   viewport.classList.toggle('horizontal', prefs.layout === 'Horizontal');
   function applyDisplay() {
     prefs.stave = staveOf(prefs.stave);
@@ -2923,6 +2945,7 @@
   $('btnTheme').onclick = () => { prefs.theme = prefs.theme === 'light' ? 'dark' : 'light'; savePrefs(); applyTheme(); };
   $('rngZoom').onchange = () => { prefs.zoom = +$('rngZoom').value; applyDisplay(); };
   $('chkFollow').onchange = () => { prefs.follow = $('chkFollow').checked; applyDisplay(); };
+  $('chkHands').onchange = () => { prefs.hands = $('chkHands').checked; savePrefs(); S.pendingScroll = { top: viewport.scrollTop, left: viewport.scrollLeft }; render(); toast(prefs.hands ? 'Teclado com as mãos separadas (clave de Sol + clave de Fá)' : 'Teclado numa pauta só'); };
 
   /* ---------------- ajustes da música (para o repertório) ---------------- */
   // tudo o que o músico ajustou: velocidade, trecho/repetição, trilhas, metrônomo, contagem e mixer
@@ -3396,7 +3419,7 @@
   window.TabBackup = Backup;
   if (prefs.fsStrip === undefined) prefs.fsStrip = true;
   const FullView = window.makeFullView({ S, api, at, $, prefs, savePrefs, toast, icon, FRAMED, findAt, msPerTick, scheduleIdle, stepNote, setSpeed, toggle3d, paintRange, fmtTime,
-    staveNow: () => STAVES[effStave()], fontDir: settings.core.fontDirectory, scriptFile: settings.core.scriptFile, scoreGen: () => 0 });
+    staveNow: () => STAVES[effStave()], dispScore, fontDir: settings.core.fontDirectory, scriptFile: settings.core.scriptFile, scoreGen: () => 0 });
 
   /* ---------------- botão "voltar" do celular ----------------
      Mantém uma entrada extra no histórico: cada "voltar" fecha a camada de cima

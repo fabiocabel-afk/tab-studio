@@ -56,7 +56,7 @@
     function stripH() { document.body.style.setProperty('--fs-strip-h', (prefs.fsStrip && !$('fsStrip').hidden ? $('fsStrip').offsetHeight : 0) + 'px'); }
     function wantKey() {
       const st = C.staveNow();
-      return [stripTrack(), st[0], st[1], stripScale(), C.scoreGen()].join('|');
+      return [stripTrack(), st[0], st[1], stripScale(), C.scoreGen(), prefs.hands ? 'h' : ''].join('|');
     }
     function renderStrip() {
       if (!S.score || !prefs.fsStrip) return;
@@ -71,7 +71,7 @@
       sApi.updateSettings();
       sKey = k; sDirty = false; sBusy = true; sReady = false;
       $('fsStrip').classList.add('loading');
-      try { sApi.renderScore(S.score, [stripTrack()]); }
+      try { sApi.renderScore(C.dispScore ? C.dispScore() || S.score : S.score, [stripTrack()]); }
       catch (e) { sBusy = false; console.error(e); }
     }
     // onde a música está agora (entre uma atualização do player e outra, anda sozinho)
