@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.48.0';
+  const APP_VERSION = '2.48.1';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -613,7 +613,8 @@
   }
   function dispScore() {
     if (!S.score || S.edit || !prefs.hands) return S.score;
-    if (STAVES[effStave()][0] === 'Tab') return S.score;   // só tablatura: teclado não tem o que mostrar em pauta dupla
+    // (não depende da notação escolhida: no "Automático" ela muda com a trilha principal e trocar de partitura aqui
+    //  recarregava a música — parava e voltava ao começo ao trocar de trilha com ▲▼ tocando)
     const tr = handsTracks(S.score), key = tr.join(',');
     if (!tr.length) return S.score;
     if (HANDS.base === S.score && HANDS.rev === (S.rev || 0) && HANDS.key === key && HANDS.score) return HANDS.score;
@@ -628,6 +629,13 @@
     if (!S.tracks.length) S.tracks = [0];
     applyStaveProfile();
     const show = dispScore();
+    // mesma música, só trocou entre a pauta única e as mãos separadas: depois de recarregar, volta ao ponto e continua tocando
+    const swap = api.score && api.score !== show && HANDS.base === S.score && (api.score === S.score || api.score === HANDS.score || show === HANDS.score);
+    if (swap) {
+      const tick = api.tickPosition, was = S.playing;
+      if (tick > 0 || was) { waitMidi = true; waitRender = true; }
+      if (tick > 0 || was) afterMidi(() => { try { api.tickPosition = tick; if (was) api.play(); } catch (e) { /* segue do começo */ } });
+    }
     if (api.score === show) api.renderTracks(S.tracks.map(i => show.tracks[i]));
     else {
       // partitura nova (arquivo ou edição): o trecho destacado apontava para a antiga
