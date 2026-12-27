@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.50.1';
+  const APP_VERSION = '2.51.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -2552,7 +2552,7 @@
   const VIZ_MODS = {
     neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     neck2d: { file: './fretboard2d.js', cls: 'Fretboard2D', canvas: 'canvasN2d', label: 'Braço 2D', views: [['focus7', '7 casas', '7'], ['focus10', '10 casas', '10'], ['focus12', '12 casas', '12'], ['focus15', '15 casas', '15'], ['full', 'Braço inteiro', 'Todo']] },
-    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
+    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata']] },
     drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     drum2d: { file: './drums2d.js', cls: 'Drums2D', canvas: 'canvasD2d', label: 'Bateria 2D', views: [['kit', 'Bateria vista de cima', 'De cima'], ['kitnames', 'De cima (nomes das peças)', 'Com nomes'], ['lanes', 'Pistas (notas descendo)', 'Pistas']] }

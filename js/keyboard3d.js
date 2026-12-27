@@ -4,6 +4,7 @@ import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { careGL } from './glcare.js';
 import { ShowCam, distFor } from './showcam.js';
+import { HoloFall } from './holofall.js';
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
 const KW = 2.35, KL = 14, BL = 9;
@@ -38,6 +39,8 @@ export class Keyboard3D {
     sc.add(new THREE.HemisphereLight('#d8d2ff', '#1a1210', 1.0));
     const dl = new THREE.DirectionalLight('#ffffff', 1.5); dl.position.set(-20, 50, 40); sc.add(dl);
     this._build();
+    this.holo = new HoloFall(sc, keyX, KL, KW);   // visão "Cascata": notas descendo como holograma
+    this.copts = this.holo.opts;
     this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(canvas.parentElement || canvas);
     this.resize(); this.setView('player');
     this._loop = this._loop.bind(this); requestAnimationFrame(this._loop);
@@ -81,6 +84,11 @@ export class Keyboard3D {
     this.dirty = true;
   }
   setView(v) {
+    this.holo.setVisible(v === 'cascade');
+    // holograma pede sala escura: na cascata o fundo do palco dá lugar a um degradê quase preto
+    if (v === 'cascade') { if (!this._darkBg) { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#05040a'); gr.addColorStop(0.7, '#0d0a1a'); gr.addColorStop(1, '#1a1330'); g.fillStyle = gr; g.fillRect(0, 0, 2, 256); this._darkBg = new THREE.CanvasTexture(c); this._darkBg.colorSpace = THREE.SRGBColorSpace; } this.scene.background = this._darkBg; }
+    else if (this.stage.tex) this.scene.background = this.stage.tex;
+    if (v === 'cascade') { this.show.enable(false); this.view = 'cascade'; this._cascadeCam(); return; }
     if (v === 'show') { this.view = 'show'; this.follow = false; this.show.enable(true); this.show.cur = null; this.show._apply(this.show.want || { name: 'wide', focus: 60 }); return; }
     this.show.enable(false);
     this.view = ['player', 'top', 'full'].includes(v) ? v : 'player';
@@ -97,6 +105,35 @@ export class Keyboard3D {
     this.camera.position.copy(target).add(this.offset); this.controls.target.copy(target); this.camera.lookAt(target); this.controls.update();
     this.dirty = true;
   }
+  /* cascata: câmera mais baixa, de frente, olhando para cima; a altura da cascata enche a tela */
+  _cascadeCam() {
+    const tl = this.holo.timeline(); this._camTl = tl;
+    const x0 = tl ? tl.x0 : keyX(48), x1 = tl ? tl.x1 : keyX(84), rw = x1 - x0 + 6;
+    const aspect = this.camera.aspect || 2, narrow = aspect < 1.3;
+    const wantW = Math.min(rw, narrow ? 34 : 80);
+    this.follow = rw > wantW + 0.5;
+    const cx = this.follow ? Math.max(x0 + wantW / 2 - 3, Math.min(x1 - wantW / 2 + 3, this.focusX)) : (x0 + x1) / 2;
+    const vfov = THREE.MathUtils.degToRad(this.camera.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+    // a cascata é a estrela: pelo menos ~34 de altura, mesmo que o teclado fique menor na tela
+    const d = Math.max((wantW / 2) / Math.tan(hfov / 2), (34 + KL * 0.35) / (2 * Math.tan(vfov / 2))) + KL * 0.5, visH = 2 * d * Math.tan(vfov / 2);
+    const CH = Math.max(30, Math.min(110, visH * 0.72)); this.holo.setHeight(CH);
+    const dir = new THREE.Vector3(0, 0.36, 1).normalize();
+    const target = new THREE.Vector3(cx, CH * 0.42, 0);
+    this.offset = dir.clone().multiplyScalar(d);
+    this.camera.position.copy(target).add(this.offset); this.controls.target.copy(target); this.camera.lookAt(target); this.controls.update();
+    this.focusX = cx; this.dirty = true;
+  }
+  optionsFor(view) {
+    if (view !== 'cascade') return [];
+    return [
+      { key: 'fall', label: 'Quanto da música aparece', type: 'seg', hint: 'Segundos de música acima das teclas (mais segundos = prévia maior, notas mais juntinhas)', choices: [[3, '3 s'], [4, '4 s'], [6, '6 s'], [8, '8 s'], [12, '12 s']] },
+      { key: 'colors', label: 'Cores', type: 'seg', choices: [['seal', 'Selos do teclado'], ['one', 'Uma cor só']] }
+    ];
+  }
+  setOptions(o) { this.holo.setOptions(o); this.copts = this.holo.opts; this.dirty = true; }
+  setTimeline(fn) { this.holo.setTimeline(fn); this.dirty = true; }
+  invalidateTimeline() { this.holo.invalidateTimeline(); this.dirty = true; }
+  setClock(tick, playing, tpms) { this.holo.setClock(tick, playing, tpms); this.dirty = true; }
   setCamera(v) { this.setView(v); }
   showShot(shot, playing) { this.show.request(shot, playing); }
   shotPose(s) {
@@ -226,7 +263,11 @@ export class Keyboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now) | this.stage.step(now) | this.show.step(now);
+    let anim = this._update(now) | this.stage.step(now) | this.show.step(now);
+    if (this.view === 'cascade') {
+      if (this.holo.timeline() !== this._camTl) this._cascadeCam();   // a música (ou a trilha) chegou depois da câmera
+      if (this.holo.update(now)) anim = true;
+    }
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);
