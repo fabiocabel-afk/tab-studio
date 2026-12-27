@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.50.0';
+  const APP_VERSION = '2.50.1';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -2892,7 +2892,13 @@
   };
   $('selVizView').onchange = () => {
     const v = $('selVizView').value, mode = S.vizMode; if (!mode) return;
-    prefs.vizViews[mode] = v; savePrefs();
+    prefs.vizViews[mode] = v;
+    // visões 3D valem para todos os instrumentos: a mesma visão onde existir (Músico, Topo, Show…), senão a padrão de cada um
+    if (mode.endsWith('3d')) for (const [k, X] of Object.entries(VIZ_MODS)) {
+      if (k === mode || !k.endsWith('3d')) continue;
+      prefs.vizViews[k] = X.views.some(w => w[0] === v) ? v : X.views[0][0];
+    }
+    savePrefs();
     const inst = S.viz[mode]; if (inst) { inst._view = v; inst.setCamera(v); dirTick(); syncVizOptsBtn(); show3dIdle(); }
   };
   // 0 = só a nota atual; 1 = compasso atual; 2 = atual + próximo; 3 e 4 = 2 e 3 compassos à frente
