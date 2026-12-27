@@ -61,6 +61,17 @@
     return hand;
   }
 
+  /* "Automático": separa só quando as duas mãos tocam de verdade (a mão mais fraca com pelo menos 10% das notas);
+     senão fica uma pauta — clave de Fá quando a música é quase toda grave (3/4 das notas abaixo do Sol 3). */
+  const MIN_SHARE = 0.10, LOW_SHARE = 0.75;
+  function decide(track) {
+    const hand = assign(track); let L = 0, R = 0, low = 0, n = 0;
+    for (const [note, h] of hand) { if (note.isTieDestination) continue; n++; if (h === 'L') L++; else R++; if (note.realValue < LOW + 2) low++; }
+    if (!n) return 'G';
+    if (Math.min(L, R) / n >= MIN_SHARE) return 'two';
+    return low / n >= LOW_SHARE ? 'F' : 'G';
+  }
+
   let NEXT_ID = 2000000000;   // ids das cópias (não podem repetir os da pauta de cima)
   const g = (m, k) => (m instanceof Map ? m.get(k) : m[k]);
   const s = (m, k, v) => { if (m instanceof Map) m.set(k, v); else m[k] = v; };
@@ -95,12 +106,15 @@
     return out;
   }
   /** partitura só para desenhar, com as trilhas "tracks" (índices) em pauta dupla; null se nada a fazer */
-  function build(score, tracks, at, settings) {
-    const todo = tracks.filter(i => { const t = score.tracks[i]; return t && t.staves.length === 1; });
-    if (!todo.length) return null;
+  /** tracks: índices das trilhas que viram pauta dupla; fTracks: trilhas que ficam numa pauta só, em clave de Fá */
+  function build(score, tracks, at, settings, fTracks) {
+    const ok = i => { const t = score.tracks[i]; return t && t.staves.length === 1; };
+    const todo = tracks.filter(ok), fs = (fTracks || []).filter(i => ok(i) && !todo.includes(i));
+    if (!todo.length && !fs.length) return null;
     const J = at.model.JsonConverter, Clef = at.model.Clef, Ott = at.model.Ottavia;
     const o = J.scoreToJsObject(score);
     const tj = g(o, 'tracks');
+    for (const ti of fs) g(g(tj[ti], 'staves')[0], 'bars').forEach(bj => { s(bj, 'clef', Clef.F4); if (Ott && Ott.Regular != null) s(bj, 'clefottava', Ott.Regular); });
     for (const ti of todo) {
       const track = score.tracks[ti], hand = assign(track);
       const staves = g(tj[ti], 'staves'), s0 = staves[0], s1 = structuredClone(s0);
@@ -158,5 +172,5 @@
     return J.jsObjectToScore(o, settings);
   }
 
-  root.TabHands = { assign, build };
+  root.TabHands = { assign, build, decide };
 })(typeof window !== 'undefined' ? window : this);

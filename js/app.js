@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.51.0';
+  const APP_VERSION = '2.52.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -617,21 +617,30 @@
   /* "Separar as mãos" no teclado: pauta dupla (clave de Sol + clave de Fá) numa cópia só para desenhar/tocar;
      a música (S.score), o que é salvo e o editor continuam com a pauta única. */
   const HANDS = { base: null, rev: -1, key: '', score: null };
-  function handsTracks(sc) {
-    const out = [];
-    if (!prefs.hands || !sc || !window.TabHands) return out;
-    sc.tracks.forEach((t, i) => { if (t.staves.length === 1 && !isPerc(t) && !neckable(t) && t.playbackInfo.program <= 23 && t.staves[0].bars.some(b => b.voices.some(v => v.beats.some(x => x.notes.length)))) out.push(i); });
-    return out;
+  /* prefs.handsMode: 'auto' (padrão) · 'one' (uma pauta, clave de Sol, como no Guitar Pro) · 'two' (sempre Sol + Fá) */
+  const handsMode = () => ['auto', 'one', 'two'].includes(prefs.handsMode) ? prefs.handsMode : 'auto';
+  const HDEC = new WeakMap();   // decisão do automático por trilha (refeita quando a música muda)
+  function handsPlan(sc) {
+    const two = [], f = [], mode = handsMode();
+    if (mode === 'one' || !sc || !window.TabHands) return { two, f };
+    sc.tracks.forEach((t, i) => {
+      if (!(t.staves.length === 1 && !isPerc(t) && !neckable(t) && t.playbackInfo.program <= 23 && t.staves[0].bars.some(b => b.voices.some(v => v.beats.some(x => x.notes.length))))) return;
+      if (mode === 'two') { two.push(i); return; }
+      let d = HDEC.get(t); if (!d || d.rev !== (S.rev || 0)) { d = { rev: S.rev || 0, v: TabHands.decide(t) }; HDEC.set(t, d); }
+      if (d.v === 'two') two.push(i); else if (d.v === 'F') f.push(i);
+    });
+    return { two, f };
   }
+  function handsTracks(sc) { return handsPlan(sc).two; }
   function dispScore() {
-    if (!S.score || S.edit || !prefs.hands) return S.score;
+    if (!S.score || S.edit || handsMode() === 'one') return S.score;
     // (não depende da notação escolhida: no "Automático" ela muda com a trilha principal e trocar de partitura aqui
     //  recarregava a música — parava e voltava ao começo ao trocar de trilha com ▲▼ tocando)
-    const tr = handsTracks(S.score), key = tr.join(',');
-    if (!tr.length) return S.score;
+    const P = handsPlan(S.score), tr = P.two, key = tr.join(',') + '|F' + P.f.join(',');
+    if (!tr.length && !P.f.length) return S.score;
     if (HANDS.base === S.score && HANDS.rev === (S.rev || 0) && HANDS.key === key && HANDS.score) return HANDS.score;
     let sc = null;
-    try { sc = TabHands.build(S.score, tr, at, api.settings); } catch (e) { console.error(e); sc = null; }
+    try { sc = TabHands.build(S.score, tr, at, api.settings, P.f); } catch (e) { console.error(e); sc = null; }
     HANDS.base = S.score; HANDS.rev = S.rev || 0; HANDS.key = key; HANDS.score = sc || null;
     return sc || S.score;
   }
@@ -2990,7 +2999,7 @@
   prefs.stave = staveOf(prefs.stave);
   $('selStave').value = prefs.stave; $('selLayout').value = prefs.layout; $('rngZoom').value = prefs.zoom; $('zoomVal').textContent = prefs.zoom + '%';
   $('chkFollow').checked = prefs.follow;
-  $('chkHands').checked = !!prefs.hands;
+  $('selHands').value = handsMode();
   viewport.classList.toggle('horizontal', prefs.layout === 'Horizontal');
   function applyDisplay() {
     prefs.stave = staveOf(prefs.stave);
@@ -3014,7 +3023,10 @@
   $('btnTheme').onclick = () => { prefs.theme = prefs.theme === 'light' ? 'dark' : 'light'; savePrefs(); applyTheme(); };
   $('rngZoom').onchange = () => { prefs.zoom = +$('rngZoom').value; applyDisplay(); };
   $('chkFollow').onchange = () => { prefs.follow = $('chkFollow').checked; applyDisplay(); };
-  $('chkHands').onchange = () => { prefs.hands = $('chkHands').checked; savePrefs(); S.pendingScroll = { top: viewport.scrollTop, left: viewport.scrollLeft }; render(); toast(prefs.hands ? 'Teclado com as mãos separadas (clave de Sol + clave de Fá)' : 'Teclado numa pauta só'); };
+  $('selHands').onchange = () => {
+    prefs.handsMode = $('selHands').value; savePrefs(); S.pendingScroll = { top: viewport.scrollTop, left: viewport.scrollLeft }; render();
+    toast({ auto: 'Teclado automático: duas pautas só quando as duas mãos tocam', one: 'Teclado numa pauta só (clave de Sol)', two: 'Teclado com as mãos separadas (clave de Sol + clave de Fá)' }[prefs.handsMode]);
+  };
 
   /* ---------------- ajustes da música (para o repertório) ---------------- */
   // tudo o que o músico ajustou: velocidade, trecho/repetição, trilhas, metrônomo, contagem e mixer

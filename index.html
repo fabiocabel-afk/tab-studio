@@ -166,7 +166,13 @@
       <input type="range" id="rngZoom" min="50" max="200" step="10" value="100">
     </label>
     <label class="chk"><input type="checkbox" id="chkFollow" checked> Rolar acompanhando o cursor</label>
-    <label class="chk" title="Trilhas de teclado gravadas numa pauta só aparecem como pauta de piano: clave de Sol (mão direita) em cima e clave de Fá (mão esquerda) embaixo. Só muda o desenho: o arquivo e o som continuam iguais."><input type="checkbox" id="chkHands"> Teclado: separar as mãos (clave de Sol + clave de Fá)</label>
+    <label title="Como aparecem as trilhas de teclado gravadas numa pauta só. Só muda o desenho: o arquivo e o som continuam iguais.">Teclado
+      <select id="selHands">
+        <option value="auto" title="Separa em clave de Sol + clave de Fá só quando as duas mãos tocam de verdade; senão, uma pauta (clave de Fá se a música for quase toda grave)">Automático</option>
+        <option value="one">Uma pauta (clave de Sol)</option>
+        <option value="two">Duas mãos (Sol + Fá)</option>
+      </select>
+    </label>
     <div class="vp-sec">Trilhas</div>
     <div class="tune-info" id="tuneInfo" hidden></div>
     <label title="Como as bolinhas coloridas das trilhas (na lista de trilhas) acendem">Bolinhas das trilhas

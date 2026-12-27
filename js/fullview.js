@@ -56,7 +56,7 @@
     function stripH() { document.body.style.setProperty('--fs-strip-h', (prefs.fsStrip && !$('fsStrip').hidden ? $('fsStrip').offsetHeight : 0) + 'px'); }
     function wantKey() {
       const st = C.staveNow();
-      return [stripTrack(), st[0], st[1], stripScale(), C.scoreGen(), prefs.hands ? 'h' : ''].join('|');
+      return [stripTrack(), st[0], st[1], stripScale(), C.scoreGen(), prefs.handsMode || 'auto'].join('|');
     }
     function renderStrip() {
       if (!S.score || !prefs.fsStrip) return;
