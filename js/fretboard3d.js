@@ -183,7 +183,7 @@ export class Fretboard3D {
   /* baixo: cordas dentro do braço do modelo (folga de ~5 mm na pestana); na ponte, ~19 mm entre cordas no de 4 */
   bassMargin(x) { return 0.55 + 0.095 * x / L; }
   bassSpacing(x, n) { return (bassNeckWidth(x) * bassWidthFactor(n) - 0.24 - 2 * this.bassMargin(x)) / Math.max(1, n - 1); }
-  get frets() { return this.kind === 'bass' ? BASS_FRETS : this.kind === 'nylon' ? NYLON_FRETS : this.kind === 'superstrat' ? SS_FRETS : FRETS; }
+  get frets() { return this.kind === 'bass' ? BASS_FRETS : this.kind === 'nylon' ? NYLON_FRETS : this.kind === 'superstrat' ? this.ssFrets || SS_FRETS : FRETS; }
   /** superstrat (7 e 8 cordas, ou mais de 22 casas) já carregada */
   isSS() { return this.kind === 'superstrat' && !!this.ssModel; }
   get yBase() { return this.kind === 'bass' ? 0.42 : this.isNylon() ? 0.2 : 0.55; }      // altura das cordas sobre a escala
@@ -510,13 +510,13 @@ export class Fretboard3D {
     }
     this.pickPlane = root;
   }
-  /** superstrat (6, 7 ou 8 cordas, 24 casas, Floyd Rose) + trastes, números e nomes do app */
+  /** superstrat (6, 7 ou 8 cordas, 24 ou 27 casas, Floyd Rose) + trastes, números e nomes do app */
   _buildSS() {
     const g = this.static, bass = this.flip ? -1 : 1;
-    const root = buildSuperstrat(this.ssModel, { n: this.N, flip: this.flip, frets: false, strings: false });
+    const root = buildSuperstrat(this.ssModel, { n: this.N, flip: this.flip, frets: false, strings: false, fretCount: this.frets });
     g.add(root);
     this._addFrets(g, 0);
-    [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].forEach(n => {
+    [3, 5, 7, 9, 12, 15, 17, 19, 21, 24, 27].filter(n => n <= this.frets).forEach(n => {
       const x1 = fretX(n - 1), x2 = fretX(n);
       const lab = fretNumSprite(String(n), n === 12 || n === 24 ? '#f2a33a' : '#e6e0f0', 2.0);
       lab.position.set((x1 + x2) / 2, 0.3, bass * (this.halfWidth(x2) + 1.3)); g.add(lab);

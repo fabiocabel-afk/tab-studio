@@ -2,7 +2,7 @@
  * Ocupa toda a altura do painel e mostra só 7 ou 10 casas por vez;
  * a janela anda sozinha, antecipando as próximas notas. */
 const L = 100;
-const MARKS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+const MARKS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24, 27];
 const STRING_COLORS = ['#b066ff', '#2fd36b', '#ff9a2e', '#3aa0ff', '#ffd23a', '#ff3b4f', '#26d9d9', '#ff66c4'];
 const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const fretX = n => L * (1 - Math.pow(2, -Math.max(0, n) / 12));
@@ -25,8 +25,8 @@ export class Fretboard2D {
     this._loop = this._loop.bind(this); this._last = performance.now();
     requestAnimationFrame(this._loop);
   }
-  /** casas do instrumento mostrado no 3D: superstrat e baixo 24, violão de nylon 19, Les Paul 22 */
-  get maxf() { return this.kind === 'superstrat' || this.kind === 'bass' ? 24 : this.kind === 'nylon' ? 19 : 22; }
+  /** casas do instrumento mostrado no 3D: superstrat 24 (27 se a música pedir), baixo 24, violão de nylon 19, Les Paul 22 */
+  get maxf() { return this.kind === 'superstrat' ? this.ssFrets || 24 : this.kind === 'bass' ? 24 : this.kind === 'nylon' ? 19 : 22; }
   get marks() { return MARKS.filter(m => m <= this.maxf); }
   span() { const m = /^focus(\d+)$/.exec(this.view); return m ? Math.min(+m[1], this.maxf) : this.maxf; }
   setView(v) {

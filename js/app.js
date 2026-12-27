@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.48.1';
+  const APP_VERSION = '2.49.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -486,13 +486,25 @@
     for (const st of t.staves) for (const b of st.bars) for (const v of b.voices) for (const bt of v.beats) for (const n of bt.notes) if (n.fret > mx) mx = n.fret;
     return mx;
   }
-  /** qual instrumento 3D mostrar nas cordas: baixo, violão de nylon, superstrat (7 ou 8 cordas, ou notas acima da casa 22) ou Les Paul */
+  /** pontos da alavanca escritos na batida (offset 0–60, valor em quartos de tom), ou null */
+  function whammyOf(b) {
+    const p = b.hasWhammyBar && b.whammyBarPoints;
+    return p && p.length && p.some(q => q.value) ? p.map(q => ({ offset: q.offset, value: q.value })) : null;
+  }
+  function trackHasWhammy(t) {
+    for (const st of t.staves) for (const b of st.bars) for (const v of b.voices) for (const bt of v.beats) if (bt.notes.length && whammyOf(bt)) return true;
+    return false;
+  }
+  const topFret = t => trackMaxFret(t) + (t.staves[0].capo || 0);
+  /** casas da superstrat: 24, ou 27 só quando a trilha passa da 24 */
+  const neckFrets = t => (t && topFret(t) > 24 ? 27 : 24);
+  /** qual instrumento 3D mostrar nas cordas: baixo, violão de nylon, superstrat (7 ou 8 cordas, notas acima da casa 22 ou alavanca) ou Les Paul */
   function neckKind(t) {
     if (!t) return 'guitar';
     if (isBassTrack(t)) return 'bass';
     if (isNylonTrack(t)) return 'nylon';
     const n = trackTuning(t).length;
-    if (n >= 6 && n <= 8 && (n >= 7 || trackMaxFret(t) + (t.staves[0].capo || 0) > 22)) return 'superstrat';
+    if (n >= 6 && n <= 8 && (n >= 7 || topFret(t) > 22 || trackHasWhammy(t))) return 'superstrat';
     return 'guitar';
   }
   function isStringed(t) { return t && trackTuning(t).length > 0 && !t.staves[0].isPercussion; }
@@ -1277,7 +1289,8 @@
     const look = S.vizMode && S.vizMode.startsWith('keys') ? 3500 : S.vizMode && S.vizMode.startsWith('drum') ? 2600 : 2500;
     for (const b of beats) {
       dur = Math.max(dur, b.playbackDuration * msPerTick(b.voice.bar.index));
-      for (const n of b.notes) notes.push(noteFor3d(n));
+      const whMs = b.playbackDuration * msPerTick(b.voice.bar.index);
+      for (const n of b.notes) { const o = noteFor3d(n); if (o.wh) o.whMs = whMs; notes.push(o); }
       upcomingNotes(b, look, up);
     }
     S.fb.play(notes, dur, up, previewNotes(beats));
@@ -1338,6 +1351,7 @@
       string: n.string, fret: n.fret + capo,
       bend: n.hasBend && n.bendPoints ? n.bendPoints.map(p => ({ offset: p.offset, value: p.value })) : null,
       vibrato: n.vibrato || (n.beat.vibrato || 0),
+      wh: whammyOf(n.beat), whId: n.beat.id,
       slideTo, dead: n.isDead, tie: n.isTieDestination, harmonic: !!n.harmonicType,
       pitch: n.realValue,
       // piano com duas pautas: sol = mão direita, fá = mão esquerda
@@ -2534,7 +2548,7 @@
 
   /* ---------------- instrumento na tela (braço/teclado, 2D/3D) ---------------- */
   const VIZ_MODS = {
-    neck3d: { file: './fretboard3d.js', cls: 'Fretboard3D', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro']] },
+    neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro']] },
     neck2d: { file: './fretboard2d.js', cls: 'Fretboard2D', canvas: 'canvasN2d', label: 'Braço 2D', views: [['focus7', '7 casas', '7'], ['focus10', '10 casas', '10'], ['focus12', '12 casas', '12'], ['focus15', '15 casas', '15'], ['full', 'Braço inteiro', 'Todo']] },
     keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro']] },
     keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata']] },
@@ -2693,10 +2707,10 @@
     S.fb = inst; window.__viz = inst;
     inst.setVisible(true); inst.resize();
     const capo = t ? (t.staves[0].capo || 0) : 0;
-    const key = S.primary + '|' + (t ? trackTuning(t).join(',') : '') + '|' + capo + '|' + prefs.flip + '|' + (S.score ? S.score.title : '') + '|' + (mode.startsWith('neck') ? neckKind(t) : '');   // trocar o instrumento no mixer troca o modelo
+    const key = S.primary + '|' + (t ? trackTuning(t).join(',') : '') + '|' + capo + '|' + prefs.flip + '|' + (S.score ? S.score.title : '') + '|' + (mode.startsWith('neck') ? neckKind(t) + neckFrets(t) : '');   // trocar o instrumento no mixer troca o modelo
     if (inst._tsKey !== key) {
       inst._tsKey = key;
-      if (mode.startsWith('neck')) { inst.flip = prefs.flip; inst.setInstrument(t ? trackTuning(t) : [64, 59, 55, 50, 45, 40], capo, neckKind(t)); }
+      if (mode.startsWith('neck')) { inst.flip = prefs.flip; inst.ssFrets = neckFrets(t); inst.setInstrument(t ? trackTuning(t) : [64, 59, 55, 50, 45, 40], capo, neckKind(t)); }
       else if (mode.startsWith('drum')) inst.setTrack({ drums: t ? usedDrums(t) : [] });
       else inst.setTrack({ twoStaves: t ? t.staves.length > 1 : false });
     }

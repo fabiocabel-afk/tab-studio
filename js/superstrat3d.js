@@ -1,4 +1,4 @@
-/* Tab Studio — superstrat 3D (24 casas, Floyd Rose, trava na pestana, tarraxas em linha) para 6, 7 e 8 cordas.
+/* Tab Studio — superstrat 3D (24 casas, ou até 27 quando a música pede; Floyd Rose, trava na pestana, tarraxas em linha) para 6, 7 e 8 cordas.
  * Geometria: modelo "ESP Superstrat" (BlenderKit, licença Royalty free — uso só dentro do app, repositório privado),
  * convertido para o sistema do app e sem a arte de marca. Materiais, botões, trastes e cordas são do app.
  * x: pestana 0 → rastilho 100 · y: para cima (topo da escala = 0) · z: atravessado, graves em +z. */
@@ -12,7 +12,7 @@ function unscramble(buf) {
   for (let i = 0; i < b.length; i++) { k = (k * 1664525 + 1013904223) >>> 0; b[i] ^= k >>> 24; }
   return b.buffer;
 }
-export const SS_FRETS = 24;
+export const SS_FRETS = 24, SS_FRETS_MAX = 27;      // 25 a 27 só quando a música pedir
 export const SS_YBASE = 0.55;
 const L = 100;
 const fretX = n => L * (1 - Math.pow(2, -n / 12));
@@ -22,7 +22,7 @@ export function ssSpacing(x, n) {
   const s0 = 1.115 - 0.015 * Math.max(0, n - 6), s1 = 1.72 - 0.035 * Math.max(0, n - 6);
   return s0 + (s1 - s0) * x / L;
 }
-export function ssHalfWidth(x, n) { return ssSpacing(Math.max(0, Math.min(x, 77)), n) * (n - 1) / 2 + 0.6; }
+export function ssHalfWidth(x, n) { return ssSpacing(Math.max(0, Math.min(x, 80.5)), n) * (n - 1) / 2 + 0.6; }
 export function ssStringZ(s, x, n, flip) { const off = (s - (n + 1) / 2) * ssSpacing(x, n); return flip ? off : -off; }
 export function ssStringRadius(s, n) {
   const g = [0.010, 0.013, 0.017, 0.026, 0.036, 0.046, 0.059, 0.074][n - s];
@@ -166,17 +166,44 @@ function deformed(obj, fn) {
   return c;
 }
 
+/** corpo com a cavidade da ponte mais larga: só as bordas do buraco andam (d para cada lado), acompanhando a leve
+ *  inclinação do tampo; contorno, brilho e degradê da guitarra continuam os mesmos */
+const WIDE = new Map();
+function widerCavity(body, d, n) {
+  if (WIDE.has(n)) return WIDE.get(n).clone(true);
+  const c = body.clone(true), SLOPE = 0.055;
+  c.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry.clone(), p = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (x < 85.5 || x > 110 || Math.abs(z) > 8 || y < -6.5) continue;
+      const dz = Math.sign(z) * d * Math.min(1, Math.abs(z) / 3.8);
+      p.setZ(i, z + dz); p.setY(i, y + dz * SLOPE);
+      if (uv) uv.setY(i, uv.getY(i) + dz * 0.16);
+    }
+    o.geometry = g;
+  });
+  WIDE.set(n, c);
+  return c.clone(true);
+}
+
 /**
- * Monta a guitarra. opts: { n: 6|7|8, flip, frets: true, strings: true }
+ * Monta a guitarra. opts: { n: 6|7|8, flip, frets: true, strings: true, fretCount: 24 a 27 }
  * Devolve o grupo (y = 0 no topo da escala); userData.stats e userData.strings.
  */
 export function buildSuperstrat(model, opts = {}) {
   const n = Math.max(6, Math.min(8, opts.n || 6)), M = ssMaterials(), ex = model.userData.ex, P = model.userData.parts;
+  const nf = Math.max(SS_FRETS, Math.min(SS_FRETS_MAX, opts.fretCount || SS_FRETS));
+  // mais de 24 casas: a ponta da escala avança e o captador do braço recua junto, com a mesma folga
+  const x24 = fretX(SS_FRETS), END = 76.84, more = nf > SS_FRETS ? fretX(nf) + 1.35 - END : 0;
   const root = new THREE.Group(); root.name = 'superstratRoot';
   const add = o => { root.add(o); return o; };
   const sz = (s, x) => ssStringZ(s, x, n, false);
 
-  add(P.body.clone());
+  // cavidade da ponte: a madeira abre o mesmo tanto que a Floyd alarga (7 e 8 cordas)
+  const open = (ssSpacing(100, n) * (n - 1) - ssSpacing(100, 6) * 5) / 2;
+  add(n === 6 ? P.body.clone() : widerCavity(P.body, open, n));
   // cabeça: mais tarraxas pedem cabeça mais comprida (estica ao longo da linha dos postos)
   const posts = ex.posts.map(p => new THREE.Vector3(...p));
   const p0 = posts[0], u = posts[5].clone().sub(p0), step = u.length() / 5; u.normalize();
@@ -188,13 +215,19 @@ export function buildSuperstrat(model, opts = {}) {
     v.z *= wf(0, n);
   };
   // braço, escala, marcações e trava da pestana alargam com o número de cordas (a parte da cabeça segue a cabeça)
-  const widen = v => { if (v.x < HX) headFn(v); else v.z *= wf(Math.max(0, Math.min(v.x, 77)), n); };
-  for (const k of ['neck', 'board', 'nut']) if (P[k]) add(n === 6 ? P[k].clone() : deformed(P[k], widen));
+  const widen = v => { if (v.x < HX) headFn(v); else v.z *= wf(Math.max(0, Math.min(v.x, more ? 80.5 : 77)), n); };
+  const longer = v => {
+    if (v.x <= x24) return;
+    const x = x24 + (v.x - x24) * (END + more - x24) / (END - x24);
+    v.z *= (ssSpacing(x, 6) * 2.5 + 0.6) / (ssSpacing(v.x, 6) * 2.5 + 0.6); v.x = x;
+  };
+  const shape = v => { if (more) longer(v); if (n !== 6) widen(v); };
+  for (const k of ['neck', 'board', 'nut']) if (P[k]) add(n === 6 && !more ? P[k].clone() : deformed(P[k], shape));
   // marcações tradicionais de madrepérola: bolinhas nas casas 3, 5, 7, 9, 15, 17, 19, 21 e duplas na 12 e na 24,
   // e os pontinhos na lateral da escala (lado dos graves, o que quem toca enxerga)
   const dot = new THREE.CircleGeometry(0.42, 40); dot.rotateX(-Math.PI / 2);
   const side = new THREE.CircleGeometry(0.12, 20);
-  [3, 5, 7, 9, 12, 15, 17, 19, 21, 24].forEach(k => {
+  [3, 5, 7, 9, 12, 15, 17, 19, 21, 24, 27].filter(k => k <= nf).forEach(k => {
     const x = (fretX(k - 1) + fretX(k)) / 2, hw = ssHalfWidth(x, n);
     (k === 12 || k === 24 ? [-1, 1] : [0]).forEach(sg => {
       const m = new THREE.Mesh(dot, M.Pearl); m.position.set(x, 0.008, sg * hw * 0.45); add(m);
@@ -207,7 +240,7 @@ export function buildSuperstrat(model, opts = {}) {
   qs.forEach(q => { const t = P.tuner.clone(); t.position.copy(q); add(t); });
 
   // captadores: mais largos
-  [['pickup1', ex.pickups[0]], ['pickup2', ex.pickups[1]]].forEach(([k, pu]) => { const c = P[k].clone(); c.scale.z = wf(Math.min(pu.x, 77), n); add(c); });
+  [['pickup1', ex.pickups[0]], ['pickup2', ex.pickups[1]]].forEach(([k, pu]) => { const c = P[k].clone(); c.scale.z = wf(Math.min(pu.x, 77), n); if (k === 'pickup1') c.position.x += more; add(c); });
 
   // Floyd Rose: a base alarga e cada corda ganha o seu carrinho + afinador fino; tudo sobe até encostar nas cordas
   const floyd = new THREE.Group(); floyd.name = 'floyd'; add(floyd);
@@ -222,7 +255,7 @@ export function buildSuperstrat(model, opts = {}) {
   add(P.hardware.clone());
 
   if (opts.frets !== false) {
-    for (let k = 1; k <= SS_FRETS; k++) {
+    for (let k = 1; k <= nf; k++) {
       const x = fretX(k), w = ssHalfWidth(x, n) * 2 - 0.05;
       const f = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, w, 14, 1), M.Fret); f.rotation.x = Math.PI / 2; f.position.set(x, 0, 0); add(f);
       for (const sg of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8), M.Fret); e.scale.set(1, 0.95, 0.35); e.position.set(x, 0, sg * w / 2); add(e); }
@@ -245,7 +278,7 @@ export function buildSuperstrat(model, opts = {}) {
     add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 160, r, 8), M.String));
   }
   if (opts.flip) root.scale.z = -1;
-  root.userData.stats = { n, frets: SS_FRETS, tuners: n, saddles: n, flip: !!opts.flip, lift };
+  root.userData.stats = { n, frets: nf, tuners: n, saddles: n, flip: !!opts.flip, lift };
   root.userData.noMerge = true;
   root.traverse(o => { if (o.isMesh) o.userData.shared = true; });
   root.userData.strings = strings;
