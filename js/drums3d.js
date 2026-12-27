@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { careGL } from './glcare.js';
+import { ShowCam } from './showcam.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { pieceOf, buildKit, velocityOf, LIMB_COLORS, BASE_NAMES, CYM_HIT } from './drumkit.js';
@@ -64,6 +65,7 @@ export class Drums3D {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 0.6; this.controls.maxDistance = 8;
     this.controls.addEventListener('change', () => { this.dirty = true; });
+    this.show = new ShowCam(this);   // "Câmera de show"
     sc.add(new THREE.HemisphereLight('#e2dcff', '#1a1210', 0.9));
     const dl = new THREE.DirectionalLight('#ffffff', 1.6); dl.position.set(1.5, 3.5, 2.5); sc.add(dl);
     const dl2 = new THREE.DirectionalLight('#ffe2c0', 0.6); dl2.position.set(-2, 2, -2); sc.add(dl2);
@@ -431,6 +433,8 @@ export class Drums3D {
   }
 
   setView(v) {
+    if (v === 'show') { this.view = 'show'; this.show.enable(true); this.show.cur = null; this.show._apply(this.show.want || { name: 'kit' }); return; }
+    if (this.show) this.show.enable(false);
     this.view = ['player', 'front', 'top'].includes(v) ? v : 'player';
     const aspect = this.camera.aspect || 2, narrow = aspect < 1.1;
     // distâncias pensadas para o kit inteiro caber (≈ 2,3 m de largura com o rack)
@@ -443,11 +447,41 @@ export class Drums3D {
     this.dirty = true;
   }
   setCamera(v) { this.setView(v); }
+  showShot(shot, playing) { this.show.request(shot, playing); }
+  /* centro (no mundo) das peças da música que combinam com o filtro */
+  _partsAt(test) {
+    const pts = [];
+    for (const [id, p] of this.parts || []) if (p.pivot && test(id)) pts.push(p.pivot.getWorldPosition(new THREE.Vector3()));
+    if (!pts.length) return null;
+    return pts.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+  }
+  shotPose(s) {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), narrow = (this.camera.aspect || 2) < 1.1, k = narrow ? 1.35 : 1;
+    const near = (t, off, extra) => Object.assign({ target: t, pos: t.clone().add(off.multiplyScalar(k)) }, extra || {});
+    const P = {
+      player: { pos: [0, narrow ? 2.25 : 1.78, narrow ? -3.15 : -2.05], tgt: [0, 0.6, 0.3] },
+      front: { pos: [narrow ? 0.45 : 0.65, 1.2, narrow ? 3.3 : 2.55], tgt: [0, 0.55, 0.2] },
+      top: { pos: [0, narrow ? 4.2 : 3.4, narrow ? -1.3 : -1.05], tgt: [0, 0.3, 0.28] }
+    };
+    const pre = (q, extra) => Object.assign({ pos: V(...P[q].pos), target: V(...P[q].tgt) }, extra || {});
+    const snare = this._partsAt(id => id === 'snare' || id === 'hihat') || V(0, 0.65, 0.1);
+    switch (s.name) {
+      case 'kit': return pre('front', { yaw: 0.1, dolly: 0.1 });
+      case 'player': return pre('player', { yaw: 0.08, dolly: 0.08 });
+      case 'top': return pre('top', { yaw: 0.1, dolly: 0.08 });
+      // caixa e tons: de cima, pelo lado do baterista (pela frente os pratos e as estantes tampam)
+      case 'snare': return near(snare, V(-0.55, 0.85, -0.6), { yaw: 0.12, dolly: 0.1 });
+      case 'toms': return near(this._partsAt(id => /^(tom|tt|ft)/.test(id)) || snare, V(0.2, 1.1, -0.6), { yaw: 0.12, dolly: 0.1 });
+      case 'cymbals': return near(this._partsAt(id => /^(crash|ride|china|splash)/.test(id)) || V(0, 1.2, 0.2), V(0.3, -0.18, 1.15), { yaw: 0.1, dolly: 0.08 });
+      case 'kick': return near(this._partsAt(id => id === 'kick') || V(0, 0.3, 0.3), V(0.75, 0.22, 0.95), { yaw: 0.08, dolly: 0.1 });
+      default: return pre('front');
+    }
+  }
   setVisible(v) { this.visible = v; if (v) { this.dirty = true; requestAnimationFrame(this._loop); } }
   resize() {
     const c = this.canvas, w = c.clientWidth || 300, h = c.clientHeight || 150;
     this._w = w; this._h = h;
-    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.setView(this.view);
+    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.view === 'show') { this.show.cur = null; this.show._apply(this.show.want || { name: 'kit' }); } else this.setView(this.view);
   }
   dispose() { this.visible = false; this.ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); }
 
@@ -516,7 +550,7 @@ export class Drums3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now) | this.stage.step(now);
+    const anim = this._update(now) | this.stage.step(now) | this.show.step(now);
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);

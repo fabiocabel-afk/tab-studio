@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.49.0';
+  const APP_VERSION = '2.50.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -1122,6 +1122,7 @@
     else { Wake.release(); $('plStatus').textContent = S.playerReady ? 'Pausado' : $('plStatus').textContent; }
     if (S.fb) { syncVizClock(); if (!S.playing) { S.fb.stopAll(); show3dIdle(); } }
     S.fxBar = -1; Object.values(S.viz || {}).forEach(i => { if (i.stage) { i.stage.setPlaying(S.playing); i.dirty = true; } });
+    dirTick();
     if (S.playing) heal3d('play');
   });
   // fim da música: garante que a tela volta a apagar sozinha
@@ -1133,6 +1134,7 @@
     loopCycleCheck(e.currentTick);
     S.lastTick = e.currentTick; HZ.tickAt = performance.now();
     syncVizClock(e.currentTick);
+    dirTick(e.currentTick);
     hzKick();
     if (!S.playing) scheduleIdle();   // parado: ao mudar de lugar, o instrumento mostra as notas dali
   });
@@ -2548,11 +2550,11 @@
 
   /* ---------------- instrumento na tela (braço/teclado, 2D/3D) ---------------- */
   const VIZ_MODS = {
-    neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro']] },
+    neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     neck2d: { file: './fretboard2d.js', cls: 'Fretboard2D', canvas: 'canvasN2d', label: 'Braço 2D', views: [['focus7', '7 casas', '7'], ['focus10', '10 casas', '10'], ['focus12', '12 casas', '12'], ['focus15', '15 casas', '15'], ['full', 'Braço inteiro', 'Todo']] },
-    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro']] },
+    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata']] },
-    drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima']] },
+    drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     drum2d: { file: './drums2d.js', cls: 'Drums2D', canvas: 'canvasD2d', label: 'Bateria 2D', views: [['kit', 'Bateria vista de cima', 'De cima'], ['kitnames', 'De cima (nomes das peças)', 'Com nomes'], ['lanes', 'Pistas (notas descendo)', 'Pistas']] }
   };
   S.viz = {}; S.vizLoading = {}; S.vizMode = null;
@@ -2719,6 +2721,7 @@
     if (inst.setOptions) inst.setOptions((prefs.vizOpts || {})[mode]);
     if (inst.setBodyColor) inst.setBodyColor(t && S.threeTrack >= 0 ? tbar.color(S.threeTrack) : null);   // guitarra 3D: pintura na cor da trilha
     syncVizClock();
+    dirTick();
     syncVizOptsBtn();
     show3dIdle();
   }
@@ -2823,6 +2826,44 @@
     }
     return { notes, bars };
   }
+  /* ---- "Câmera de show": o diretor (js/director.js) lê a trilha e monta o roteiro de planos ---- */
+  const DRUM_ID = m => (m === 35 || m === 36) ? 'kick' : (m === 37 || m === 38 || m === 40) ? 'snare' : (m === 42 || m === 44 || m === 46) ? 'hihat'
+    : (m === 49 || m === 57) ? 'crash' : (m === 51 || m === 53 || m === 59) ? 'ride' : m === 52 ? 'china' : m === 55 ? 'splash'
+    : [41, 43, 45, 47, 48, 50].includes(m) ? 'tom' : 'perc';
+  function buildDirData(ti) {
+    const tc = api.tickCache; if (!tc || !S.score || ti < 0 || !tc.masterBars || !tc.masterBars.length) return null;
+    const t = S.score.tracks[ti]; if (!t) return null;
+    const bars = [];
+    for (const Lb of tc.masterBars) {
+      const mb = Lb.masterBar; if (!mb) continue;
+      const b = { tick: Lb.start, ms: Math.max(1, (Lb.end - Lb.start)) * msPerTick(mb.index), section: mb.section ? (mb.section.text || mb.section.marker || '•') : null, notes: [] };
+      for (const st of t.staves) {
+        const bar = st.bars[mb.index]; if (!bar) continue;
+        for (const v of bar.voices) for (const be of v.beats) {
+          if (be.isRest || !be.notes.length) continue;
+          for (const n of be.notes) {
+            if (n.isTieDestination || n.isDead) continue;
+            const o = noteFor3d(n);
+            b.notes.push({ t: Lb.start + be.playbackStart, pitch: o.pitch, fret: o.fret, bend: !!o.bend, vib: !!o.vibrato, slide: o.slideTo != null, drum: o.drum != null ? DRUM_ID(o.drum) : null });
+          }
+        }
+      }
+      bars.push(b);
+    }
+    const pr = t.playbackInfo.program;
+    return { bars, bass: pr >= 32 && pr <= 39 };
+  }
+  function dirTick(tick) {
+    const inst = S.fb; if (!inst || !inst.showShot || inst._view !== 'show' || !window.TabDirector) return;
+    const tc = api.tickCache; if (!tc) return;
+    const kind = S.vizMode && S.vizMode.startsWith('drum') ? 'drum' : S.vizMode && S.vizMode.startsWith('keys') ? 'keys' : 'neck';
+    if (!S.dir || S.dir.tc !== tc || S.dir.track !== S.threeTrack || S.dir.kind !== kind || S.dir.score !== S.score) {
+      const d = buildDirData(S.threeTrack); if (!d) return;
+      S.dir = { tc, track: S.threeTrack, kind, score: S.score, plan: TabDirector.plan(d, kind, (S.score.title || '') + '|' + S.threeTrack) };
+    }
+    const tk = tick != null ? tick : (S.lastTick != null ? S.lastTick : (api.tickPosition || 0));
+    inst.showShot(TabDirector.at(S.dir.plan, tk), S.playing);
+  }
   function barAtTick(tick) {
     const tc = api.tickCache, a = tc && tc.masterBars; if (!a || !a.length) return 0;
     let lo = 0, hi = a.length - 1;
@@ -2852,7 +2893,7 @@
   $('selVizView').onchange = () => {
     const v = $('selVizView').value, mode = S.vizMode; if (!mode) return;
     prefs.vizViews[mode] = v; savePrefs();
-    const inst = S.viz[mode]; if (inst) { inst._view = v; inst.setCamera(v); syncVizOptsBtn(); show3dIdle(); }
+    const inst = S.viz[mode]; if (inst) { inst._view = v; inst.setCamera(v); dirTick(); syncVizOptsBtn(); show3dIdle(); }
   };
   // 0 = só a nota atual; 1 = compasso atual; 2 = atual + próximo; 3 e 4 = 2 e 3 compassos à frente
   if (prefs.preview == null || prefs.preview === 'off') prefs.preview = '0';

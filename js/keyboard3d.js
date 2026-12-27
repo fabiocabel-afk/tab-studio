@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { careGL } from './glcare.js';
+import { ShowCam, distFor } from './showcam.js';
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
 const KW = 2.35, KL = 14, BL = 9;
@@ -33,6 +34,7 @@ export class Keyboard3D {
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.addEventListener('change', () => { this.dirty = true; });
     this.controls.addEventListener('start', () => { this.follow = false; });
+    this.show = new ShowCam(this);   // "Câmera de show"
     sc.add(new THREE.HemisphereLight('#d8d2ff', '#1a1210', 1.0));
     const dl = new THREE.DirectionalLight('#ffffff', 1.5); dl.position.set(-20, 50, 40); sc.add(dl);
     this._build();
@@ -79,6 +81,8 @@ export class Keyboard3D {
     this.dirty = true;
   }
   setView(v) {
+    if (v === 'show') { this.view = 'show'; this.follow = false; this.show.enable(true); this.show.cur = null; this.show._apply(this.show.want || { name: 'wide', focus: 60 }); return; }
+    this.show.enable(false);
     this.view = ['player', 'top', 'full'].includes(v) ? v : 'player';
     const dirs = { player: new THREE.Vector3(0, 0.86, 0.5), top: new THREE.Vector3(0, 1, 0.06), full: new THREE.Vector3(0, 0.7, 0.72) };
     const dir = dirs[this.view].clone().normalize();
@@ -94,6 +98,21 @@ export class Keyboard3D {
     this.dirty = true;
   }
   setCamera(v) { this.setView(v); }
+  showShot(shot, playing) { this.show.request(shot, playing); }
+  shotPose(s) {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), cam = this.camera;
+    const fx = keyX(clampPitch(Math.round(s.focus != null ? s.focus : 60)));
+    const at = (t, dir, w, extra) => Object.assign({ target: t, pos: t.clone().addScaledVector(dir.normalize(), distFor(cam, w, KL + 6)) }, extra || {});
+    switch (s.name) {
+      case 'wide': return at(V(0, 0, 0), V(0, 0.7, 0.72), WHITE_COUNT * KW + 8, { yaw: 0.08, dolly: 0.1 });
+      case 'player': return at(V(fx, 0, 0), V(0, 0.86, 0.5), 50, { yaw: 0.1, dolly: 0.1 });
+      case 'left': return at(V(fx, 0, 0), V(-0.4, 0.72, 0.6), 26, { yaw: 0.12, dolly: 0.12 });
+      case 'right': return at(V(fx, 0, 0), V(0.4, 0.72, 0.6), 26, { yaw: 0.12, dolly: 0.12 });
+      case 'top': return at(V(fx, 0, 0), V(0, 1, 0.06), 40, { yaw: 0.1, dolly: 0.1 });
+      case 'side': { const t = V(fx, 0, 0), sg = fx < 0 ? -1 : 1; return { target: t, pos: V(fx + sg * 34, 7, 16), yaw: 0.06, dolly: 0.12, lift: 0.3 }; }
+      default: return at(V(fx, 0, 0), V(0, 0.86, 0.5), 50);
+    }
+  }
   setTrack() { this.hands.reset(); this.stopAll(); for (const k of this.keys.values()) k.static = false; this.dirty = true; }
   setInstrument() { }
   setFlip() { }
@@ -101,7 +120,7 @@ export class Keyboard3D {
   resize() {
     const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 150;
     if (w === this._w && h === this._h) return; this._w = w; this._h = h;
-    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.setView(this.view);
+    this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); if (this.view === 'show') { this.show.cur = null; this.show._apply(this.show.want || { name: 'wide', focus: 60 }); } else this.setView(this.view);
   }
   dispose() { this.visible = false; this.ro.disconnect(); this.controls.dispose(); this.renderer.dispose(); }
 
@@ -207,7 +226,7 @@ export class Keyboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now) | this.stage.step(now);
+    const anim = this._update(now) | this.stage.step(now) | this.show.step(now);
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);

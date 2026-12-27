@@ -9,6 +9,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_FRETS } from './bass3d.js';
 import { loadNylon, buildNylon, nylonString, nylonHalfWidth, nylonTint, NYLON_FRETS } from './nylon3d.js';
 import { Stage3D } from './stage3d.js';
+import { ShowCam, distFor } from './showcam.js';
 import { loadSuperstrat, buildSuperstrat, ssSpacing, ssHalfWidth, ssSetFinish, ssSetHardware, SS_FRETS } from './superstrat3d.js';
 
 /* Les Paul 3D: modelo "Generic Les Paul Guitar" de simonrepp (Blend Swap, licença CC0),
@@ -144,6 +145,7 @@ export class Fretboard3D {
     this.controls.minDistance = 12; this.controls.maxDistance = 260;
     this.controls.addEventListener('change', () => { this.dirty = true; });
     this.controls.addEventListener('start', () => { this.follow = false; });
+    this.show = new ShowCam(this);   // "Câmera de show": planos do diretor automático
 
     sc.add(new THREE.HemisphereLight('#bfb8ff', '#20140c', 0.9));
     const dl = new THREE.DirectionalLight('#ffffff', 1.6); dl.position.set(30, 60, 40); sc.add(dl);
@@ -746,7 +748,7 @@ export class Fretboard3D {
   _swayStep(now) {
     const dt = Math.min(100, now - (this._swLast || now)); this._swLast = now;
     const PIV = 50, g = this._swGoal.set(0, 0, 0);
-    if (this.move && this._swX != null && now - this._swT < 2500) {
+    if (this.move && this.camPreset !== 'show' && this._swX != null && now - this._swT < 2500) {
       const r = this._swX - PIV;
       const d = this.rig.worldToLocal(this.camera.position.clone()).sub(new THREE.Vector3(PIV, 0, 0)).normalize();
       const ax = new THREE.Vector3(0, -r * d.z, r * d.y);
@@ -882,6 +884,8 @@ export class Fretboard3D {
   }
   setCamera(preset) {
     this.camPreset = preset || 'player';
+    if (this.camPreset === 'show') { this.follow = false; this.show.enable(true); const s = this.show.want || { name: 'wide', focus: 5 }; this.show.cur = null; this.show._apply(s); return; }
+    this.show.enable(false);
     if (this.camPreset === 'front') { this._frontCamera(); return; }
     this._setRig(false);
     const dirs = { player: new THREE.Vector3(0, 0.86, 0.5), top: new THREE.Vector3(0, 1, 0.04), full: new THREE.Vector3(0, 0.72, 0.68) };
@@ -904,6 +908,29 @@ export class Fretboard3D {
     this.camera.lookAt(target);
     this.controls.update();
     this.dirty = true;
+  }
+  /** "Câmera de show": onde fica a câmera em cada plano (o diretor escolhe o plano e a casa de foco) */
+  showShot(shot, playing) { this.show.request(shot, playing); }
+  shotPose(s) {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), cam = this.camera;
+    const f = Math.max(0, Math.min(this.frets, Math.round(s.focus != null ? s.focus : 5)));
+    const fx = f > 0 ? fretX(f) - (fretX(f) - fretX(f - 1)) * 0.4 : 3;
+    const bass = this.kind === 'bass', handX = bass ? 86 : 84;
+    const at = (target, dir, w, extra) => Object.assign({ target, pos: target.clone().addScaledVector(dir.normalize(), distFor(cam, w, this.halfWidth(Math.max(0, Math.min(L, target.x))) * 2 + 4)) }, extra || {});
+    switch (s.name) {
+      case 'wide': this._frontCamera(); return { pos: cam.position.clone(), target: this.controls.target.clone(), yaw: 0.1, dolly: 0.1 };
+      case 'frontClose': { this._setRig(true); const t = V(Math.min(fx + 6, 70), 0.5, 0).applyMatrix4(this.rig.matrixWorld); return { target: t, pos: t.clone().addScaledVector(V(0.14, 0.16, 1).normalize(), distFor(cam, 44, 12)), yaw: 0.14, dolly: 0.12 }; }
+      default: this._setRig(false);
+    }
+    switch (s.name) {
+      case 'neck': return at(V(fx, 0, 0), V(0.18, 0.82, 0.55), 26, { yaw: 0.12, dolly: 0.12 });
+      case 'neckLow': { const t = V(fx, 0.3, 0); return { target: t, pos: V(Math.min(fx + 34, 120), 3.2, 15), yaw: 0.08, dolly: 0.1, lift: 0.4 }; }
+      case 'hand': return at(V(handX, 0, 0), V(-0.25, 0.78, 0.62), bass ? 38 : 34, { yaw: 0.1, dolly: 0.1 });
+      case 'over': { const t = V(Math.max(14, Math.min(60, fx)), 0, 0); return { target: t, pos: V(150, 30, 24), yaw: 0.06, dolly: 0.12 }; }
+      case 'head': { const t = V(Math.min(55, fx + 14), 0, 0); return { target: t, pos: V(-26, 9, 15), yaw: 0.07, dolly: 0.1 }; }
+      case 'top': return at(V(fx, 0, 0), V(0, 1, 0.05), 40, { yaw: 0.1, dolly: 0.1 });
+      default: return at(V(fx, 0, 0), V(0, 0.86, 0.5), 40);
+    }
   }
   /** inclinação do braço: 18° como se toca; em faixas bem baixas e largas, menos, para a guitarra caber maior */
   _frontTilt() { const a = this.camera.aspect || 2; return Math.max(8, Math.min(18, 18 - (a - 2.5) * 2.5)); }
@@ -958,6 +985,7 @@ export class Fretboard3D {
     this._w = w; this._h = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+    if (this.camPreset === 'show') { this.show.cur = null; if (this.show.want) this.show._apply(this.show.want); else this.setCamera('show'); return; }
     this.setCamera(this.camPreset);
   }
   setVisible(v) { this.visible = v; if (this._waitEl) this._waitEl.hidden = !(v && this._waiting); if (v) { this.dirty = true; requestAnimationFrame(this._loop); } }
@@ -1064,7 +1092,7 @@ export class Fretboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const animating = this._update(now) | this._bodyStep(now) | this.stage.step(now) | this._swayStep(now);
+    const animating = this._update(now) | this._bodyStep(now) | this.stage.step(now) | this._swayStep(now) | this.show.step(now);
     this._follow();
     this.controls.update();
     if (this.dirty || (animating && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
