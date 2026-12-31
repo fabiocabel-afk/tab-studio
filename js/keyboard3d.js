@@ -146,11 +146,11 @@ export class Keyboard3D {
     let x0, x1;
     if (ps.length) { x0 = keyX(Math.min(...ps)) - KW * 0.6; x1 = keyX(Math.max(...ps)) + KW * 0.6; }
     else { if (this.focus.goal) return null; x0 = keyX(55); x1 = keyX(72); }
-    const span = x1 - x0, margin = Math.max(KW * 1.6, span * 0.22);
+    const span = x1 - x0, margin = Math.max(KW * 1.2, span * 0.15);
     let a = x0 - margin, b = x1 + margin;
-    const minW = KW * 10; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
-    const t = new THREE.Vector3((a + b) / 2, 0, 0.6);
-    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.1, 0.8, 0.62).normalize(), distFor(this.camera, b - a, KL + 4)) };
+    const minW = KW * 7.5; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+    const t = new THREE.Vector3((a + b) / 2, 0, 1.5);
+    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.1, 0.8, 0.62).normalize(), distFor(this.camera, b - a, KL * 0.62)) };
   }
   setCamera(v) { this.setView(v); }
   showShot(shot, playing) { this.show.request(shot, playing); }

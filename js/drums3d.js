@@ -464,16 +464,16 @@ export class Drums3D {
       if (i.v === 'pedal') { add('hihat'); const p = this.parts && this.parts.get('hihat'); if (p && p.pivot) { p.pivot.getWorldPosition(v); v.y = 0.08; box.expandByPoint(v); } continue; }
       add(i.id); if (i.id === 'kick') add('pedal_kick');
     }
-    const narrow = (this.camera.aspect || 2) < 1.1;
     if (!n) {
       if (this.focus.goal) return null;
-      return { target: new THREE.Vector3(0, 0.6, 0.3), pos: new THREE.Vector3(0, narrow ? 2.25 : 1.78, narrow ? -3.15 : -2.05) };
+      add('snare'); add('hihat'); if (!n) return { target: new THREE.Vector3(0, 0.6, 0.3), pos: new THREE.Vector3(0.3, 1.6, -0.9) };
     }
-    box.expandByScalar(0.22);
+    box.expandByScalar(0.12);
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-    const W = Math.max(1.0, Math.hypot(sz.x, sz.z * 0.6)), H = Math.max(0.8, sz.y + 0.3);
-    const d = Math.max(1.25, Math.min(4.5, distFor(this.camera, W, H) * 1.05));
-    return { target: c, pos: c.clone().addScaledVector(new THREE.Vector3(0.28, 1.1, -1).normalize(), d) };
+    // de perto: só as peças que vão tocar (com uma margem), vistas por cima do ombro do baterista
+    const W = Math.max(0.55, Math.hypot(sz.x, sz.z * 0.5)), H = Math.max(0.42, sz.y * 0.8 + 0.12);
+    const d = Math.max(0.7, Math.min(2.8, distFor(this.camera, W, H)));
+    return { target: c, pos: c.clone().addScaledVector(new THREE.Vector3(0.3, 1.0, -0.85).normalize(), d) };
   }
   /* centro (no mundo) das peças da música que combinam com o filtro */
   _partsAt(test) {

@@ -927,14 +927,16 @@ export class Fretboard3D {
     }
     if (!use.length) { if (this.focus.goal) return null; x0 = 0; x1 = fretX(5); }
     if (w.some(n => n.wh)) x1 = Math.max(x1, 110);              // alavanca: a câmera abre até ela
-    const narrow = (cam.aspect || 2) < 1.1;               // celular em pé: o braço é fino na tela, fecha mais
-    const span = x1 - x0, margin = Math.max(narrow ? 3.5 : 5, span * (narrow ? 0.22 : 0.3));
+    // perto: poucas casas na tela (as da mão + uma margem), para ler os números das casas
+    const span = x1 - x0, margin = Math.max(2.5, span * 0.18);
     let a = x0 - margin, b = x1 + margin;
-    const minW = narrow ? 17 : 26; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+    const minW = 12; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
     a = Math.max(-16, a); b = Math.min(120, b);
-    const t = new THREE.Vector3((a + b) / 2, 0.5, 0).applyMatrix4(this.rig.matrixWorld);
-    const H = w.some(n => n.wh) ? 22 : 11;
-    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.12, 0.14, 1).normalize(), distFor(cam, (b - a) * 1.04, H)) };
+    // enquadra o pedaço do braço como ele aparece na tela (o braço fica inclinado de frente)
+    const box = new THREE.Box3(), hw = Math.max(this.halfWidth(Math.max(0, Math.min(L, a))), this.halfWidth(Math.max(0, Math.min(L, b)))) + 1.2;
+    for (const x of [a, b]) for (const z of [-hw, hw]) box.expandByPoint(new THREE.Vector3(x, 0.5, z).applyMatrix4(this.rig.matrixWorld));
+    const t = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.12, 0.14, 1).normalize(), distFor(cam, sz.x * 1.06, sz.y * 1.1)) };
   }
   /** "Câmera de show": onde fica a câmera em cada plano (o diretor escolhe o plano e a casa de foco) */
   showShot(shot, playing) { this.show.request(shot, playing); }

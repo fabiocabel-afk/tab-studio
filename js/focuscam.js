@@ -44,7 +44,13 @@ export class FocusCam {
     const a = t - BEFORE_MS * tp, b = t + (LEAD_MS + AFTER_MS) * tp, held = t - HOLD_MS * tp;
     let lo = 0, hi = E.length; while (lo < hi) { const m = (lo + hi) >> 1; if (E[m].s < held) lo = m + 1; else hi = m; }
     const out = [];
-    for (let k = lo; k < E.length && E[k].s <= b; k++) { const n = E[k]; if (n.s >= a || n.e > t) out.push(n); }
+    let k = lo;
+    for (; k < E.length && E[k].s <= b; k++) { const n = E[k]; if (n.s >= a || n.e > t) out.push(n); }
+    // silêncio agora: já vira para onde vêm as próximas notas (até 8 s à frente), como quem espera o músico
+    if (!out.length) {
+      while (k < E.length && E[k].s < t) k++;
+      if (k < E.length && E[k].s - t < 8000 * tp) { const s0 = E[k].s; for (; k < E.length && E[k].s <= s0 + 600 * tp; k++) out.push(E[k]); }
+    }
     return out;
   }
   /** a cada quadro: devolve true enquanto a câmera anda */
