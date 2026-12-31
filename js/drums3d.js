@@ -456,6 +456,10 @@ export class Drums3D {
   setFocusEvents(fn) { this.focus.setEvents(fn); }
   /** "Espectador (foco)": um pouco atrás e acima do baterista, virando para as peças das próximas
    *  notas (pés incluídos: bumbo e chimbal de pé); peças de pontas diferentes → abre */
+  wholePose() {   // o kit inteiro, de trás do baterista (como a "Visão do baterista")
+    const narrow = (this.camera.aspect || 2) < 1.1;
+    return { target: new THREE.Vector3(0, 0.6, 0.3), pos: new THREE.Vector3(0, narrow ? 2.25 : 1.78, narrow ? -3.15 : -2.05) };
+  }
   focusPose(w) {
     const box = new THREE.Box3(), v = new THREE.Vector3(); let n = 0;
     const add = id => { const p = this.parts && this.parts.get(id); if (!p || !p.pivot) return; p.pivot.getWorldPosition(v); box.expandByPoint(v); n++; };

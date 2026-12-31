@@ -917,6 +917,14 @@ export class Fretboard3D {
   setFocusEvents(fn) { this.focus.setEvents(fn); }
   /** "Espectador (foco)": de frente, perto, enquadrando as casas das próximas notas (+ margem);
    *  com alavanca, abre até a alavanca para ver a mão e o braço da alavanca juntos */
+  wholePose() {
+    const cam = this.camera, aspect = cam.aspect || 2, box = new THREE.Box3();
+    for (const x of [-15, 0, 40, 100]) { const hw = this.halfWidth(Math.max(0, Math.min(L, x))) + (x >= 100 ? 5 : 1.5); box.expandByPoint(new THREE.Vector3(x, 0.5, hw).applyMatrix4(this.rig.matrixWorld)); box.expandByPoint(new THREE.Vector3(x, 0.5, -hw).applyMatrix4(this.rig.matrixWorld)); }
+    const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    const vfov = THREE.MathUtils.degToRad(cam.fov), hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+    const d = 1.08 * Math.max((sz.x / 2) / Math.tan(hfov / 2), (sz.y / 2) / Math.tan(vfov / 2));
+    return { target: c, pos: c.clone().addScaledVector(new THREE.Vector3(0, 0.16, 1).normalize(), d) };
+  }
   focusPose(w) {
     const cam = this.camera, fretted = w.filter(n => n.fret > 0), use = fretted.length ? fretted : w.filter(n => n.fret != null);
     let x0 = Infinity, x1 = -Infinity;

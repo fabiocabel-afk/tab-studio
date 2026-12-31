@@ -141,6 +141,10 @@ export class Keyboard3D {
   setFocusEvents(fn) { this.focus.setEvents(fn); }
   /** "Espectador (foco)": perto, de frente e um pouco de cima, enquadrando as teclas das próximas notas;
    *  mãos afastadas → abre; juntas → fecha (sempre com uma margem de teclas vazias dos dois lados) */
+  wholePose() {
+    const t = new THREE.Vector3(0, 0, 0);
+    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.06, 0.74, 0.68).normalize(), distFor(this.camera, WHITE_COUNT * KW + 8, KL + 6)) };
+  }
   focusPose(w) {
     const ps = w.filter(n => n.pitch != null).map(n => clampPitch(n.pitch));
     let x0, x1;
