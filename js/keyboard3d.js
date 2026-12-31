@@ -5,6 +5,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { careGL } from './glcare.js';
 import { ShowCam, distFor } from './showcam.js';
 import { HoloFall } from './holofall.js';
+import { FocusCam } from './focuscam.js';
 import { LOW, HIGH, WHITE_COUNT, isBlack, noteName, whiteIndex, clampPitch, HandTracker, HAND_COLORS } from './pianokeys.js';
 
 const KW = 2.35, KL = 14, BL = 9;
@@ -36,6 +37,7 @@ export class Keyboard3D {
     this.controls.addEventListener('change', () => { this.dirty = true; });
     this.controls.addEventListener('start', () => { this.follow = false; });
     this.show = new ShowCam(this);   // "Câmera de show"
+    this.focus = new FocusCam(this); // "Espectador (foco)"
     sc.add(new THREE.HemisphereLight('#d8d2ff', '#1a1210', 1.0));
     const dl = new THREE.DirectionalLight('#ffffff', 1.5); dl.position.set(-20, 50, 40); sc.add(dl);
     this._build();
@@ -88,6 +90,8 @@ export class Keyboard3D {
     // holograma pede sala escura: na cascata o fundo do palco dá lugar a um degradê quase preto
     if (v === 'cascade') { if (!this._darkBg) { const c = document.createElement('canvas'); c.width = 2; c.height = 256; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#05040a'); gr.addColorStop(0.7, '#0d0a1a'); gr.addColorStop(1, '#1a1330'); g.fillStyle = gr; g.fillRect(0, 0, 2, 256); this._darkBg = new THREE.CanvasTexture(c); this._darkBg.colorSpace = THREE.SRGBColorSpace; } this.scene.background = this._darkBg; }
     else if (this.stage.tex) this.scene.background = this.stage.tex;
+    this.focus.enable(v === 'focus');
+    if (v === 'focus') { this.show.enable(false); this.view = 'focus'; this.follow = false; this.focus.snap(); this.dirty = true; return; }
     if (v === 'cascade') { this.show.enable(false); this.view = 'cascade'; this._cascadeCam(); return; }
     if (v === 'show') { this.view = 'show'; this.follow = false; this.show.enable(true); this.show.cur = null; this.show._apply(this.show.want || { name: 'wide', focus: 60 }); return; }
     this.show.enable(false);
@@ -133,7 +137,21 @@ export class Keyboard3D {
   setOptions(o) { this.holo.setOptions(o); this.copts = this.holo.opts; this.dirty = true; }
   setTimeline(fn) { this.holo.setTimeline(fn); this.dirty = true; }
   invalidateTimeline() { this.holo.invalidateTimeline(); this.dirty = true; }
-  setClock(tick, playing, tpms) { this.holo.setClock(tick, playing, tpms); this.dirty = true; }
+  setClock(tick, playing, tpms) { this.holo.setClock(tick, playing, tpms); this.focus.setClock(tick, playing, tpms); this.dirty = true; }
+  setFocusEvents(fn) { this.focus.setEvents(fn); }
+  /** "Espectador (foco)": perto, de frente e um pouco de cima, enquadrando as teclas das próximas notas;
+   *  mãos afastadas → abre; juntas → fecha (sempre com uma margem de teclas vazias dos dois lados) */
+  focusPose(w) {
+    const ps = w.filter(n => n.pitch != null).map(n => clampPitch(n.pitch));
+    let x0, x1;
+    if (ps.length) { x0 = keyX(Math.min(...ps)) - KW * 0.6; x1 = keyX(Math.max(...ps)) + KW * 0.6; }
+    else { if (this.focus.goal) return null; x0 = keyX(55); x1 = keyX(72); }
+    const span = x1 - x0, margin = Math.max(KW * 1.6, span * 0.22);
+    let a = x0 - margin, b = x1 + margin;
+    const minW = KW * 10; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+    const t = new THREE.Vector3((a + b) / 2, 0, 0.6);
+    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.1, 0.8, 0.62).normalize(), distFor(this.camera, b - a, KL + 4)) };
+  }
   setCamera(v) { this.setView(v); }
   showShot(shot, playing) { this.show.request(shot, playing); }
   shotPose(s) {
@@ -263,7 +281,7 @@ export class Keyboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    let anim = this._update(now) | this.stage.step(now) | this.show.step(now);
+    let anim = this._update(now) | this.stage.step(now) | this.show.step(now) | this.focus.step(now);
     if (this.view === 'cascade') {
       if (this.holo.timeline() !== this._camTl) this._cascadeCam();   // a música (ou a trilha) chegou depois da câmera
       if (this.holo.update(now)) anim = true;

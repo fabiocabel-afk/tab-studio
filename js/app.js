@@ -1,7 +1,7 @@
 /* Tab Studio — aplicação principal (leitor, player, editor, ponte com o 3D). */
 (function () {
   'use strict';
-  const APP_VERSION = '2.52.0';
+  const APP_VERSION = '2.53.0';
   const at = window.alphaTab;
   /* Bends no formato Guitar Pro: no máximo 4 pontos (começo, trecho parado no meio, fim).
      - simplify(): aproxima curvas com mais pontos para esse formato (senão o GP7 descarta o bend inteiro)
@@ -2559,11 +2559,11 @@
 
   /* ---------------- instrumento na tela (braço/teclado, 2D/3D) ---------------- */
   const VIZ_MODS = {
-    neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
+    neck3d: { file: './whammy3d.js', cls: 'WhammyFretboard', canvas: 'canvas3d', label: 'Braço 3D', views: [['player', 'Visão do músico', 'Músico'], ['front', 'De frente (espectador)', 'Frente'], ['top', 'Topo', 'Topo'], ['full', 'Braço inteiro', 'Inteiro'], ['focus', 'Espectador (foco)', 'Foco'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     neck2d: { file: './fretboard2d.js', cls: 'Fretboard2D', canvas: 'canvasN2d', label: 'Braço 2D', views: [['focus7', '7 casas', '7'], ['focus10', '10 casas', '10'], ['focus12', '12 casas', '12'], ['focus15', '15 casas', '15'], ['full', 'Braço inteiro', 'Todo']] },
-    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
+    keys3d: { file: './keyboard3d.js', cls: 'Keyboard3D', canvas: 'canvasK3d', label: 'Teclado 3D', views: [['player', 'Visão do músico', 'Músico'], ['top', 'Topo', 'Topo'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata'], ['focus', 'Espectador (foco)', 'Foco'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     keys2d: { file: './keyboard2d.js', cls: 'Keyboard2D', canvas: 'canvasK2d', label: 'Teclado 2D', views: [['range', 'Faixa tocada', 'Faixa'], ['hands', 'Duas mãos', '2 mãos'], ['full', 'Teclado inteiro', 'Inteiro'], ['cascade', 'Cascata (notas caindo)', 'Cascata']] },
-    drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
+    drum3d: { file: './drums3d.js', cls: 'Drums3D', canvas: 'canvasD3d', label: 'Bateria 3D', views: [['player', 'Visão do baterista', 'Baterista'], ['front', 'De frente', 'Frente'], ['top', 'De cima', 'De cima'], ['focus', 'Espectador (foco)', 'Foco'], ['show', 'Câmera de show (vários ângulos)', 'Show']] },
     drum2d: { file: './drums2d.js', cls: 'Drums2D', canvas: 'canvasD2d', label: 'Bateria 2D', views: [['kit', 'Bateria vista de cima', 'De cima'], ['kitnames', 'De cima (nomes das peças)', 'Com nomes'], ['lanes', 'Pistas (notas descendo)', 'Pistas']] }
   };
   S.viz = {}; S.vizLoading = {}; S.vizMode = null;
@@ -2862,7 +2862,39 @@
     const pr = t.playbackInfo.program;
     return { bars, bass: pr >= 32 && pr <= 39 };
   }
+  /* "Espectador (foco)": a câmera recebe as notas da trilha (em ticks, na ordem em que tocam) */
+  function buildFocusData(ti) {
+    const tc = api.tickCache; if (!tc || !S.score || ti < 0 || !tc.masterBars || !tc.masterBars.length) return null;
+    const t = S.score.tracks[ti]; if (!t) return null;
+    const out = [];
+    for (const Lb of tc.masterBars) {
+      const mb = Lb.masterBar; if (!mb) continue;
+      for (const st of t.staves) {
+        const bar = st.bars[mb.index]; if (!bar) continue;
+        for (const v of bar.voices) for (const be of v.beats) {
+          if (be.isRest || !be.notes.length) continue;
+          const s0 = Lb.start + be.playbackStart, wh = !!whammyOf(be);
+          for (const n of be.notes) {
+            if (n.isTieDestination) continue;
+            const o = noteFor3d(n);
+            out.push({ s: s0, e: s0 + Math.max(30, be.playbackDuration), fret: o.fret, string: o.string, pitch: o.pitch, drum: o.drum, wh });
+          }
+        }
+      }
+    }
+    out.sort((a, b) => a.s - b.s);
+    return out;
+  }
+  function focusFeed() {
+    const inst = S.fb; if (!inst || !inst.setFocusEvents || inst._view !== 'focus') return;
+    const tc = api.tickCache; if (!tc) return;
+    const ti = S.threeTrack, k = S.focusFed;
+    if (k && k.inst === inst && k.tc === tc && k.ti === ti && k.score === S.score && k.rev === (S.rev || 0)) return;
+    S.focusFed = { inst, tc, ti, score: S.score, rev: S.rev || 0 };
+    inst.setFocusEvents(() => buildFocusData(ti));
+  }
   function dirTick(tick) {
+    focusFeed();
     const inst = S.fb; if (!inst || !inst.showShot || inst._view !== 'show' || !window.TabDirector) return;
     const tc = api.tickCache; if (!tc) return;
     const kind = S.vizMode && S.vizMode.startsWith('drum') ? 'drum' : S.vizMode && S.vizMode.startsWith('keys') ? 'keys' : 'neck';

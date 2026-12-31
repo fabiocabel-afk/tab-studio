@@ -10,6 +10,7 @@ import { loadBass, buildBass, bassNeckWidth, bassWidthFactor, BASS_FINISH, BASS_
 import { loadNylon, buildNylon, nylonString, nylonHalfWidth, nylonTint, NYLON_FRETS } from './nylon3d.js';
 import { Stage3D } from './stage3d.js';
 import { ShowCam, distFor } from './showcam.js';
+import { FocusCam } from './focuscam.js';
 import { loadSuperstrat, buildSuperstrat, ssSpacing, ssHalfWidth, ssSetFinish, ssSetHardware, SS_FRETS } from './superstrat3d.js';
 
 /* Les Paul 3D: modelo "Generic Les Paul Guitar" de simonrepp (Blend Swap, licença CC0),
@@ -146,6 +147,7 @@ export class Fretboard3D {
     this.controls.addEventListener('change', () => { this.dirty = true; });
     this.controls.addEventListener('start', () => { this.follow = false; });
     this.show = new ShowCam(this);   // "Câmera de show": planos do diretor automático
+    this.focus = new FocusCam(this); // "Espectador (foco)": acompanha a região das próximas notas
 
     sc.add(new THREE.HemisphereLight('#bfb8ff', '#20140c', 0.9));
     const dl = new THREE.DirectionalLight('#ffffff', 1.6); dl.position.set(30, 60, 40); sc.add(dl);
@@ -748,7 +750,7 @@ export class Fretboard3D {
   _swayStep(now) {
     const dt = Math.min(100, now - (this._swLast || now)); this._swLast = now;
     const PIV = 50, g = this._swGoal.set(0, 0, 0);
-    if (this.move && this.camPreset !== 'show' && this._swX != null && now - this._swT < 2500) {
+    if (this.move && this.camPreset !== 'show' && this.camPreset !== 'focus' && this._swX != null && now - this._swT < 2500) {
       const r = this._swX - PIV;
       const d = this.rig.worldToLocal(this.camera.position.clone()).sub(new THREE.Vector3(PIV, 0, 0)).normalize();
       const ax = new THREE.Vector3(0, -r * d.z, r * d.y);
@@ -884,6 +886,8 @@ export class Fretboard3D {
   }
   setCamera(preset) {
     this.camPreset = preset || 'player';
+    if (this.camPreset === 'focus') { this.follow = false; this.show.enable(false); this._setRig(true); this.focus.enable(true); this.focus.snap(); this.dirty = true; return; }
+    this.focus.enable(false);
     if (this.camPreset === 'show') { this.follow = false; this.show.enable(true); const s = this.show.want || { name: 'wide', focus: 5 }; this.show.cur = null; this.show._apply(s); return; }
     this.show.enable(false);
     if (this.camPreset === 'front') { this._frontCamera(); return; }
@@ -908,6 +912,29 @@ export class Fretboard3D {
     this.camera.lookAt(target);
     this.controls.update();
     this.dirty = true;
+  }
+  setClock(tick, playing, tpms) { this.focus.setClock(tick, playing, tpms); }
+  setFocusEvents(fn) { this.focus.setEvents(fn); }
+  /** "Espectador (foco)": de frente, perto, enquadrando as casas das próximas notas (+ margem);
+   *  com alavanca, abre até a alavanca para ver a mão e o braço da alavanca juntos */
+  focusPose(w) {
+    const cam = this.camera, fretted = w.filter(n => n.fret > 0), use = fretted.length ? fretted : w.filter(n => n.fret != null);
+    let x0 = Infinity, x1 = -Infinity;
+    for (const n of use) {
+      const f = Math.min(this.frets, n.fret);
+      if (f > 0) { const a = fretX(f - 1), b = fretX(f); x0 = Math.min(x0, a); x1 = Math.max(x1, b); }
+      else { x0 = Math.min(x0, -1.5); x1 = Math.max(x1, 1.5); }
+    }
+    if (!use.length) { if (this.focus.goal) return null; x0 = 0; x1 = fretX(5); }
+    if (w.some(n => n.wh)) x1 = Math.max(x1, 110);              // alavanca: a câmera abre até ela
+    const narrow = (cam.aspect || 2) < 1.1;               // celular em pé: o braço é fino na tela, fecha mais
+    const span = x1 - x0, margin = Math.max(narrow ? 3.5 : 5, span * (narrow ? 0.22 : 0.3));
+    let a = x0 - margin, b = x1 + margin;
+    const minW = narrow ? 17 : 26; if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+    a = Math.max(-16, a); b = Math.min(120, b);
+    const t = new THREE.Vector3((a + b) / 2, 0.5, 0).applyMatrix4(this.rig.matrixWorld);
+    const H = w.some(n => n.wh) ? 22 : 11;
+    return { target: t, pos: t.clone().addScaledVector(new THREE.Vector3(0.12, 0.14, 1).normalize(), distFor(cam, (b - a) * 1.04, H)) };
   }
   /** "Câmera de show": onde fica a câmera em cada plano (o diretor escolhe o plano e a casa de foco) */
   showShot(shot, playing) { this.show.request(shot, playing); }
@@ -1092,7 +1119,7 @@ export class Fretboard3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const animating = this._update(now) | this._bodyStep(now) | this.stage.step(now) | this._swayStep(now) | this.show.step(now);
+    const animating = this._update(now) | this._bodyStep(now) | this.stage.step(now) | this._swayStep(now) | this.show.step(now) | this.focus.step(now);
     this._follow();
     this.controls.update();
     if (this.dirty || (animating && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }

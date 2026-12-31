@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { Stage3D } from './stage3d.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { careGL } from './glcare.js';
-import { ShowCam } from './showcam.js';
+import { ShowCam, distFor } from './showcam.js';
+import { FocusCam } from './focuscam.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { pieceOf, buildKit, velocityOf, LIMB_COLORS, BASE_NAMES, CYM_HIT } from './drumkit.js';
@@ -66,6 +67,7 @@ export class Drums3D {
     this.controls.enableDamping = true; this.controls.maxPolarAngle = Math.PI * 0.495; this.controls.minDistance = 0.6; this.controls.maxDistance = 8;
     this.controls.addEventListener('change', () => { this.dirty = true; });
     this.show = new ShowCam(this);   // "Câmera de show"
+    this.focus = new FocusCam(this); // "Espectador (foco)"
     sc.add(new THREE.HemisphereLight('#e2dcff', '#1a1210', 0.9));
     const dl = new THREE.DirectionalLight('#ffffff', 1.6); dl.position.set(1.5, 3.5, 2.5); sc.add(dl);
     const dl2 = new THREE.DirectionalLight('#ffe2c0', 0.6); dl2.position.set(-2, 2, -2); sc.add(dl2);
@@ -433,6 +435,8 @@ export class Drums3D {
   }
 
   setView(v) {
+    this.focus.enable(v === 'focus');
+    if (v === 'focus') { this.view = 'focus'; if (this.show) this.show.enable(false); this.focus.snap(); this.dirty = true; return; }
     if (v === 'show') { this.view = 'show'; this.show.enable(true); this.show.cur = null; this.show._apply(this.show.want || { name: 'kit' }); return; }
     if (this.show) this.show.enable(false);
     this.view = ['player', 'front', 'top'].includes(v) ? v : 'player';
@@ -448,6 +452,29 @@ export class Drums3D {
   }
   setCamera(v) { this.setView(v); }
   showShot(shot, playing) { this.show.request(shot, playing); }
+  setClock(tick, playing, tpms) { this.focus.setClock(tick, playing, tpms); }
+  setFocusEvents(fn) { this.focus.setEvents(fn); }
+  /** "Espectador (foco)": um pouco atrás e acima do baterista, virando para as peças das próximas
+   *  notas (pés incluídos: bumbo e chimbal de pé); peças de pontas diferentes → abre */
+  focusPose(w) {
+    const box = new THREE.Box3(), v = new THREE.Vector3(); let n = 0;
+    const add = id => { const p = this.parts && this.parts.get(id); if (!p || !p.pivot) return; p.pivot.getWorldPosition(v); box.expandByPoint(v); n++; };
+    for (const e of w) {
+      const i = e.drum != null ? this._info({ drum: e.drum }) : null; if (!i) continue;
+      if (i.v === 'pedal') { add('hihat'); const p = this.parts && this.parts.get('hihat'); if (p && p.pivot) { p.pivot.getWorldPosition(v); v.y = 0.08; box.expandByPoint(v); } continue; }
+      add(i.id); if (i.id === 'kick') add('pedal_kick');
+    }
+    const narrow = (this.camera.aspect || 2) < 1.1;
+    if (!n) {
+      if (this.focus.goal) return null;
+      return { target: new THREE.Vector3(0, 0.6, 0.3), pos: new THREE.Vector3(0, narrow ? 2.25 : 1.78, narrow ? -3.15 : -2.05) };
+    }
+    box.expandByScalar(0.22);
+    const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+    const W = Math.max(1.0, Math.hypot(sz.x, sz.z * 0.6)), H = Math.max(0.8, sz.y + 0.3);
+    const d = Math.max(1.25, Math.min(4.5, distFor(this.camera, W, H) * 1.05));
+    return { target: c, pos: c.clone().addScaledVector(new THREE.Vector3(0.28, 1.1, -1).normalize(), d) };
+  }
   /* centro (no mundo) das peças da música que combinam com o filtro */
   _partsAt(test) {
     const pts = [];
@@ -550,7 +577,7 @@ export class Drums3D {
   }
   _loop(now) {
     if (!this.visible) return;
-    const anim = this._update(now) | this.stage.step(now) | this.show.step(now);
+    const anim = this._update(now) | this.stage.step(now) | this.show.step(now) | this.focus.step(now);
     this.controls.update();
     if (this.dirty || (anim && now - (this._lf || 0) >= 31)) { this.renderer.render(this.scene, this.camera); this.dirty = false; this._lf = now; this._adapt(now); }
     requestAnimationFrame(this._loop);
